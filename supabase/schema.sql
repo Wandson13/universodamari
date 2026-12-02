@@ -201,8 +201,8 @@ begin
     end if;
     return jsonb_build_object('ok', false, 'message', 'A retirada na loja não está disponível.');
   end if;
-  -- loja ainda sem bairros cadastrados: regra antiga (R$ 19,90, grátis a partir de R$ 199)
-  if cfg is null or jsonb_array_length(coalesce(cfg->'zones', '[]'::jsonb)) = 0 then
+  -- loja sem bairros e sem taxa padrão: regra antiga (R$ 19,90, grátis a partir de R$ 199)
+  if cfg is null or (jsonb_array_length(coalesce(cfg->'zones', '[]'::jsonb)) = 0 and coalesce(cfg->>'other_fee', '') = '') then
     return jsonb_build_object('ok', true, 'fee', case when p_sub >= 199 then 0 else 19.90 end, 'zone', null, 'eta', null);
   end if;
   if coalesce((cfg->>'only_local')::boolean, true) and coalesce(cfg->>'city', '') <> ''
@@ -214,7 +214,7 @@ begin
   if z is not null then
     fee := coalesce(nullif(z->>'fee', '')::numeric, 0);
   elsif coalesce(cfg->>'other_fee', '') <> '' then
-    fee := (cfg->>'other_fee')::numeric; z := jsonb_build_object('name', 'Outros bairros', 'eta', cfg->>'other_eta');
+    fee := (cfg->>'other_fee')::numeric; z := jsonb_build_object('name', case when jsonb_array_length(coalesce(cfg->'zones', '[]'::jsonb)) > 0 then 'Outros bairros' else coalesce(nullif(cfg->>'city', ''), 'sua cidade') end, 'eta', cfg->>'other_eta');
   else
     return jsonb_build_object('ok', false, 'message', 'Ainda não entregamos no bairro ' || coalesce(p_info->>'neighborhood', '') || '. Escolha retirar na loja ou fale com a gente no WhatsApp.');
   end if;

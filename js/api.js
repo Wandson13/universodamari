@@ -102,18 +102,20 @@ const mergeSettings = d => {
 
 // Calcula a entrega (mesma regra da função delivery_quote do schema.sql)
 const normTxt = t => String(t||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim().replace(/\s+/g," ").toLowerCase();
-const localDelivery = S => !!(S && S.delivery && S.delivery.zones && S.delivery.zones.length);
+const hasOther = d => d.other_fee!=="" && d.other_fee!=null;
+// entrega local ligada = há bairros cadastrados ou uma taxa para a cidade toda
+const localDelivery = S => { const d = S && S.delivery; return !!(d && ((d.zones && d.zones.length) || hasOther(d))); };
 function deliveryQuote(S, info, sub){
   const cfg = mergeSettings(S).delivery, method = info.delivery_method==="retirada" ? "retirada" : "entrega";
   if(method==="retirada"){
     return cfg.pickup.enabled ? {ok:true, fee:0, zone:"Retirada na loja", eta:cfg.pickup.hours||null}
                               : {ok:false, message:"A retirada na loja não está disponível."};
   }
-  if(!cfg.zones.length) return {ok:true, fee: sub>=C.FRETE_GRATIS ? 0 : C.FRETE, zone:null, eta:null};
+  if(!cfg.zones.length && !hasOther(cfg)) return {ok:true, fee: sub>=C.FRETE_GRATIS ? 0 : C.FRETE, zone:null, eta:null};
   if(cfg.only_local!==false && cfg.city && normTxt(info.city)!==normTxt(cfg.city)) return {ok:false, message:`No momento entregamos apenas em ${cfg.city}.`};
   let z = cfg.zones.find(z=>normTxt(z.name)===normTxt(info.neighborhood)), fee;
   if(z) fee = Number(z.fee)||0;
-  else if(cfg.other_fee!=="" && cfg.other_fee!=null){ fee = Number(cfg.other_fee)||0; z = {name:"Outros bairros", eta:cfg.other_eta}; }
+  else if(hasOther(cfg)){ fee = Number(cfg.other_fee)||0; z = {name: cfg.zones.length ? "Outros bairros" : (cfg.city || "sua cidade"), eta:cfg.other_eta}; }
   else return {ok:false, message:`Ainda não entregamos no bairro ${info.neighborhood||""}. Escolha retirar na loja ou fale com a gente no WhatsApp.`};
   if(Number(cfg.free_above)>0 && sub>=Number(cfg.free_above)) fee = 0;
   return {ok:true, fee, zone:z.name||null, eta:z.eta||null};
