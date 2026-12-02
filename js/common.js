@@ -29,13 +29,20 @@ const SHAPES = {
 const SHAPE_NAMES = {dress:"Vestido",tshirt:"Camiseta",pants:"Calça",shorts:"Bermuda",sneaker:"Tênis",heel:"Sandália",slide:"Chinelo",panty:"Calcinha",bra:"Lingerie",boxer:"Cueca",perfume:"Perfume",bag:"Bolsa",cap:"Boné",sock:"Meia",star:"Estrela"};
 
 // Imagem do produto: foto (se houver) ou ilustração
-function pic(p){
-  const url = safeUrl(p.image_url);
-  if(url) return `<img src="${esc(url)}" alt="${esc(p.name)}" loading="lazy">`;
+// Fotos do produto (lista); a primeira é a capa
+function imagesOf(p){
+  const list = Array.isArray(p.images) && p.images.length ? p.images : (p.image_url ? [p.image_url] : []);
+  return list.map(safeUrl).filter(Boolean);
+}
+// Imagem do produto: foto (a indicada ou a capa) ou ilustração
+function pic(p, url){
+  url = safeUrl(url) || imagesOf(p)[0];
+  if(url) return `<img src="${esc(url)}" alt="${esc(p.name||"")}" loading="lazy">`;
   const f = SHAPES[p.shape] || SHAPES.star;
   return `<svg viewBox="0 0 100 100" aria-hidden="true">${f(safeColor(p.color))}</svg>`;
 }
-const picBg = p => safeUrl(p.image_url) ? "var(--soft)" : safeColor(p.bg||"#f1e8ff");
+const picBg = (p, url) => (safeUrl(url) || imagesOf(p)[0]) ? "var(--soft)" : safeColor(p.bg||"#f1e8ff");
+const vLabel = v => API.vLabel(v);
 const stockOf = p => (p.variants||[]).reduce((a,v)=>a+v.stock,0);
 const catName = id => (API.CATEGORIES.find(c=>c.id===id)||{name:"Outros"}).name;
 
@@ -44,7 +51,7 @@ function renderChrome({search=false}={}){
   const head = document.createElement("div");
   head.innerHTML = `
   ${API.mode==="demo" ? `<div class="demo-bar">Modo demonstração — os dados ficam salvos só neste navegador. Admin de teste: admin@demo.com / admin123</div>` : ""}
-  <div class="promo">✨ Frete grátis acima de ${brl(C.FRETE_GRATIS)} · Parcele em até 6x sem juros ✨</div>
+  <div class="promo" id="promo"></div>
   <header class="site"><div class="wrap top">
     <a class="logo" href="index.html">
       <svg width="34" height="34" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="11" fill="#ff4f9a"/><ellipse cx="20" cy="20" rx="19" ry="6" fill="none" stroke="#ffc94d" stroke-width="2.4" transform="rotate(-20 20 20)"/><circle cx="32" cy="8" r="2" fill="#fff"/></svg>
@@ -64,12 +71,7 @@ function renderChrome({search=false}={}){
 
   const foot = document.createElement("div");
   foot.innerHTML = `
-  <section class="perkbar"><div class="wrap">
-    <div><span class="pi">🚚</span><div><b>Frete grátis</b><small>acima de ${brl(C.FRETE_GRATIS)}</small></div></div>
-    <div><span class="pi">💳</span><div><b>Até 6x sem juros</b><small>no cartão de crédito</small></div></div>
-    <div><span class="pi">🔁</span><div><b>Troca grátis</b><small>em até 7 dias</small></div></div>
-    <div><span class="pi">🔒</span><div><b>Compra segura</b><small>seus dados protegidos</small></div></div>
-  </div></section>
+  <section class="perkbar"><div class="wrap" id="perkbar"></div></section>
   <footer class="site">
     <svg class="fstars" aria-hidden="true">${Array.from({length:40},()=>`<circle cx="${(Math.random()*100).toFixed(1)}%" cy="${(Math.random()*100).toFixed(1)}%" r="${(Math.random()*1.2+.3).toFixed(2)}" fill="#fff" opacity="${(.15+Math.random()*.4).toFixed(2)}"/>`).join("")}</svg>
     <div class="wrap fgrid-foot">
@@ -77,10 +79,11 @@ function renderChrome({search=false}={}){
         <a class="logo" href="index.html">
           <svg width="38" height="38" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="11" fill="#ff4f9a"/><ellipse cx="20" cy="20" rx="19" ry="6" fill="none" stroke="#ffc94d" stroke-width="2.4" transform="rotate(-20 20 20)"/><circle cx="32" cy="8" r="2" fill="#fff"/></svg>
           <span>Universo da <em>Mari</em></span></a>
-        <p>Roupas, calçados, lingerie, perfumes e acessórios escolhidos com carinho — tudo num só universo. 💖</p>
+        <p id="fText"></p>
         <a class="wa-btn" href="https://wa.me/${esc(C.WHATSAPP)}" target="_blank" rel="noopener">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.3-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.8 3.2.6.5-.1 1.5-.6 1.7-1.2s.2-1.1.2-1.2-.2-.2-.5-.3z"/></svg>
           <span><small>Fale com a gente</small>${esc(C.WHATSAPP_LABEL)}</span></a>
+        <a class="insta" id="fInsta" target="_blank" rel="noopener" hidden></a>
       </div>
       <nav class="fcol" aria-label="Categorias">
         <h4>Loja</h4>
@@ -96,9 +99,9 @@ function renderChrome({search=false}={}){
       </nav>
       <div class="fcol">
         <h4>Atendimento</h4>
-        <span>Segunda a sábado<br>das 9h às 19h</span>
+        <span id="fHours"></span>
         <h4 style="margin-top:18px">Formas de pagamento</h4>
-        <div class="paychips"><span>Pix</span><span>Cartão</span><span>Boleto</span></div>
+        <div class="paychips" id="fPays"></div>
       </div>
     </div>
     <div class="fbottom"><div class="wrap">
@@ -136,12 +139,38 @@ function renderChrome({search=false}={}){
   });
 
   $("footCart").onclick = e=>{ e.preventDefault(); openCart(); };
+  onSettings(applyChrome); loadSettings();
   API.getUser().then(u=>{
     if(!u) return;
     $("accountLbl").textContent = (u.name||u.email).split(" ")[0];
     if(u.is_admin) $("footAdmin").hidden = false;   // painel só aparece para administradores
   }).catch(()=>{});
 }
+// ===== Configurações editáveis da loja =====
+let SETTINGS = (()=>{ try{ return API.mergeSettings(JSON.parse(localStorage.getItem("udm_settings")||"null")); }catch(e){ return API.mergeSettings(null); } })();
+const settingsListeners = [];
+const nl2br = t => esc(t).replace(/\n/g,"<br>");
+function onSettings(fn){ settingsListeners.push(fn); fn(SETTINGS); }
+function applyChrome(S){
+  $("promo").textContent = S.promo; $("promo").hidden = !S.promo;
+  $("perkbar").innerHTML = (S.perkbar||[]).map(k=>`<div><span class="pi">${esc(k.icon)}</span><div><b>${esc(k.title)}</b><small>${esc(k.text)}</small></div></div>`).join("");
+  $("perkbar").parentElement.hidden = !(S.perkbar||[]).length;
+  $("fText").textContent = S.footer_text;
+  $("fHours").innerHTML = nl2br(S.hours);
+  $("fPays").innerHTML = (S.payments||[]).map(x=>`<span>${esc(x)}</span>`).join("");
+  const ig = String(S.instagram||"").trim().replace(/^@/,"");
+  const igUrl = /^https:\/\//.test(ig) ? ig : (ig ? `https://instagram.com/${encodeURIComponent(ig)}` : "");
+  $("fInsta").hidden = !igUrl;
+  if(igUrl){ $("fInsta").href = igUrl; $("fInsta").textContent = "📸 Siga no Instagram"; }
+}
+function loadSettings(){
+  API.getSettings().then(S=>{
+    const changed = JSON.stringify(S)!==JSON.stringify(SETTINGS);
+    SETTINGS = S; try{ localStorage.setItem("udm_settings", JSON.stringify(S)); }catch(e){}
+    if(changed) settingsListeners.forEach(fn=>fn(S));
+  }).catch(()=>{});
+}
+
 function openCart(){ renderCart(); $("drawer").classList.add("on"); $("overlay").classList.add("on"); }
 function closeOverlays(){ document.querySelectorAll(".drawer.on,.modal.on,.overlay.on").forEach(e=>e.classList.remove("on")); }
 
@@ -176,8 +205,8 @@ function renderCart(){
   if(PRODUCTS.length && valid.length!==Cart.get().length) Cart.set(valid);
   const lines = cartLines(), {sub, frete, total} = cartTotals();
   $("cartItems").innerHTML = lines.length ? lines.map(({k,qty,v,p})=>`
-    <div class="it"><a class="mini" href="produto.html?id=${p.id}" style="background:${picBg(p)}">${pic(p)}</a>
-      <div><h4>${esc(p.name)}</h4><small>${esc(v.size)} · ${brl(p.price)}</small>
+    <div class="it"><a class="mini" href="produto.html?id=${p.id}" style="background:${picBg(p,v.image_url)}">${pic(p,v.image_url)}</a>
+      <div><h4>${esc(p.name)}</h4><small>${esc(vLabel(v))} · ${brl(p.price)}</small>
       <div class="qty"><button data-act="dec" data-k="${k}" aria-label="Diminuir">−</button><b>${qty}</b><button data-act="inc" data-k="${k}" aria-label="Aumentar">+</button></div>
       ${qty>v.stock?`<small class="low-stock">Só restam ${v.stock}</small>`:""}</div>
       <div style="text-align:right"><b>${brl(p.price*qty)}</b><br><button class="rm" data-act="rm" data-k="${k}">remover</button></div></div>`).join("")
@@ -197,7 +226,82 @@ function toast(t){ const e=$("toast"); e.textContent=t; e.classList.add("on"); c
 
 async function loadProducts(){ PRODUCTS = await API.listProducts(); renderCart(); return PRODUCTS; }
 
-window.UDM = {$, esc, brl, norm, fmtDate, safeColor, safeUrl, pic, picBg, stockOf, catName, SHAPES, SHAPE_NAMES,
+// ===== Formulário de dados pessoais e endereço (cadastro, minha conta e checkout) =====
+const onlyDigits = v => String(v||"").replace(/\D/g,"");
+function maskCPF(v){ v=onlyDigits(v).slice(0,11); return v.replace(/(\d{3})(\d)/,"$1.$2").replace(/(\d{3})(\d)/,"$1.$2").replace(/(\d{3})(\d{1,2})$/,"$1-$2"); }
+function maskPhone(v){ v=onlyDigits(v).slice(0,11); if(v.length<=10) return v.replace(/(\d{2})(\d)/,"($1) $2").replace(/(\d{4})(\d)/,"$1-$2"); return v.replace(/(\d{2})(\d)/,"($1) $2").replace(/(\d{5})(\d)/,"$1-$2"); }
+function maskCEP(v){ v=onlyDigits(v).slice(0,8); return v.replace(/(\d{5})(\d)/,"$1-$2"); }
+function validCPF(c){
+  c = onlyDigits(c); if(c.length!==11 || /^(\d)\1{10}$/.test(c)) return false;
+  for(let t=9;t<11;t++){ let s=0; for(let i=0;i<t;i++) s += +c[i]*(t+1-i); if(((s*10)%11)%10 !== +c[t]) return false; }
+  return true;
+}
+const UFS = "AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO".split(" ");
+const GENDERS = ["Feminino","Masculino","Não-binário","Prefiro não informar"];
+const PF = {
+  // parts: "person" (nome, sobrenome, cpf, gênero, celular) e/ou "address"
+  html(u={}, parts=["person","address"]){
+    // contas antigas: separa nome/sobrenome a partir do nome completo
+    if(!u.first_name && u.name){ const [f,...r] = String(u.name).trim().split(/\s+/); u = {...u, first_name:f, last_name:r.join(" ")}; }
+    const v = k => esc(u[k]||"");
+    let h = "";
+    if(parts.includes("person")) h += `
+      <div class="fgrid">
+        <label class="f">Nome *<input data-pf="first_name" required autocomplete="given-name" value="${v("first_name")}"></label>
+        <label class="f">Sobrenome *<input data-pf="last_name" required autocomplete="family-name" value="${v("last_name")}"></label>
+        <label class="f">CPF *<input data-pf="cpf" required inputmode="numeric" placeholder="000.000.000-00" value="${esc(maskCPF(u.cpf))}"></label>
+        <label class="f">Gênero *<select data-pf="gender" required><option value="">Selecione…</option>${GENDERS.map(g=>`<option ${u.gender===g?"selected":""}>${g}</option>`).join("")}</select></label>
+        <label class="f">Celular / WhatsApp *<input data-pf="phone" required inputmode="tel" autocomplete="tel" placeholder="(00) 00000-0000" value="${esc(maskPhone(u.phone))}"></label>
+      </div>`;
+    if(parts.includes("address")) h += `
+      <div class="fgrid addr">
+        <label class="f">CEP *<span class="cepwrap"><input data-pf="cep" required inputmode="numeric" autocomplete="postal-code" placeholder="00000-000" value="${esc(maskCEP(u.cep))}"><small data-cepmsg></small></span></label>
+        <label class="f span2">Rua / Avenida *<input data-pf="street" required autocomplete="address-line1" value="${v("street")}"></label>
+        <label class="f">Número *<input data-pf="number" required value="${v("number")}"></label>
+        <label class="f">Complemento<input data-pf="complement" placeholder="Apto, bloco… (opcional)" value="${v("complement")}"></label>
+        <label class="f">Bairro *<input data-pf="neighborhood" required value="${v("neighborhood")}"></label>
+        <label class="f">Cidade *<input data-pf="city" required autocomplete="address-level2" value="${v("city")}"></label>
+        <label class="f">Estado *<select data-pf="state" required><option value="">UF</option>${UFS.map(x=>`<option ${String(u.state||"").toUpperCase()===x?"selected":""}>${x}</option>`).join("")}</select></label>
+      </div>`;
+    return h;
+  },
+  bind(root){
+    const q = k => root.querySelector(`[data-pf="${k}"]`);
+    const masks = {cpf:maskCPF, phone:maskPhone, cep:maskCEP};
+    Object.entries(masks).forEach(([k,fn])=>{ const el=q(k); if(el) el.addEventListener("input", ()=>{ el.value = fn(el.value); el.setCustomValidity(""); }); });
+    const cep = q("cep"); if(!cep) return;
+    let last = "";
+    const look = async ()=>{
+      const c = onlyDigits(cep.value), msg = root.querySelector("[data-cepmsg]");
+      if(c.length!==8 || c===last) return; last = c;
+      msg.textContent = "Buscando endereço…"; msg.className = "";
+      try{
+        const r = await fetch(`https://viacep.com.br/ws/${c}/json/`); const d = await r.json();
+        if(d.erro){ msg.textContent = "CEP não encontrado — preencha manualmente."; msg.className="err"; return; }
+        if(d.logradouro) q("street").value = d.logradouro;
+        if(d.bairro) q("neighborhood").value = d.bairro;
+        q("city").value = d.localidade || ""; q("state").value = d.uf || "";
+        msg.textContent = "✓ Endereço encontrado"; msg.className = "ok";
+        (d.logradouro ? q("number") : q("street")).focus();
+      }catch(e){ msg.textContent = "Não foi possível buscar o CEP — preencha manualmente."; msg.className="err"; last=""; }
+    };
+    cep.addEventListener("input", look); cep.addEventListener("blur", look);
+  },
+  // lê e valida; retorna o objeto ou lança erro (marcando o campo)
+  read(root){
+    const out = {};
+    root.querySelectorAll("[data-pf]").forEach(el=>{ out[el.dataset.pf] = el.value.trim(); });
+    const fail = (k, m) => { const el=root.querySelector(`[data-pf="${k}"]`); el.setCustomValidity(m); el.reportValidity(); el.focus(); throw new Error(m); };
+    if("cpf" in out){ if(!validCPF(out.cpf)) fail("cpf","CPF inválido. Confira os números."); out.cpf = maskCPF(out.cpf); }
+    if("phone" in out && onlyDigits(out.phone).length<10) fail("phone","Informe o celular com DDD.");
+    if("cep" in out && onlyDigits(out.cep).length!==8) fail("cep","CEP inválido.");
+    if("first_name" in out) out.name = `${out.first_name} ${out.last_name}`.trim();
+    if("street" in out) out.address = `${out.street}, ${out.number}${out.complement?" - "+out.complement:""} - ${out.neighborhood}`;
+    return out;
+  }
+};
+
+window.UDM = {PF, validCPF, maskCPF, maskPhone, maskCEP, $, esc, nl2br, onSettings, get settings(){ return SETTINGS; }, setSettings(S){ SETTINGS=API.mergeSettings(S); try{ localStorage.setItem("udm_settings", JSON.stringify(SETTINGS)); }catch(e){} settingsListeners.forEach(fn=>fn(SETTINGS)); }, brl, norm, fmtDate, safeColor, safeUrl, pic, picBg, imagesOf, vLabel, stockOf, catName, SHAPES, SHAPE_NAMES,
   renderChrome, openCart, closeOverlays, Cart, renderCart, cartLines, cartTotals, toast, loadProducts,
   get products(){ return PRODUCTS; }};
 })();

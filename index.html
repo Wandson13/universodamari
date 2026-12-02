@@ -15,10 +15,10 @@
     <svg class="stars" id="stars" aria-hidden="true"></svg>
     <div class="wrap">
       <div>
-        <h1>Tudo o que você ama,<br>num só <em>universo</em>.</h1>
-        <p>Roupas, calçados, lingerie, cuecas, perfumes e acessórios escolhidos a dedo pela Mari — com preço justo e entrega para todo o Brasil.</p>
-        <button class="cta" id="shopNow">Ver coleção →</button>
-        <div class="perks"><span>🚚 <b>Envio</b> em 24h</span><span>💳 <b>6x</b> sem juros</span><span>🔁 <b>Troca</b> grátis em 7 dias</span></div>
+        <h1 id="heroTitle"></h1>
+        <p id="heroText"></p>
+        <button class="cta" id="shopNow"></button>
+        <div class="perks" id="heroPerks"></div>
       </div>
       <svg class="planet" viewBox="0 0 300 300" aria-hidden="true">
         <circle cx="150" cy="150" r="88" fill="#ff4f9a"/>
@@ -57,6 +57,12 @@ UDM.renderChrome({search:true});
 
 (function(){ let h=""; for(let i=0;i<70;i++){ h+=`<circle cx="${Math.random()*100}%" cy="${Math.random()*100}%" r="${(Math.random()*1.4+.3).toFixed(2)}" fill="#fff" opacity="${(.3+Math.random()*.6).toFixed(2)}"/>`; } $("stars").innerHTML=h; })();
 
+UDM.onSettings(S=>{
+  $("heroTitle").innerHTML = UDM.nl2br(S.hero_title).replace(/\*([^*]+)\*/g,"<em>$1</em>");
+  $("heroText").textContent = S.hero_text;
+  $("shopNow").textContent = S.hero_button || "Ver coleção →";
+  $("heroPerks").innerHTML = (S.hero_perks||[]).map(k=>`<span>${esc(k.icon)} <b>${esc(k.bold)}</b> ${esc(k.text)}</span>`).join("");
+});
 const params = new URLSearchParams(location.search);
 const state = {cat: params.get("cat") || "all", q: "", sort: "rel"};
 const CATS = [{id:"all", name:"Todos", icon:"🌌"}, ...API.CATEGORIES];

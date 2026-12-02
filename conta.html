@@ -28,13 +28,20 @@
       </div>
     </form>
     <form class="panel" id="signupForm" hidden>
-      <div style="display:grid;gap:12px">
-        <label class="f">Nome completo<input id="sName" required autocomplete="name"></label>
-        <label class="f">E-mail<input id="sEmail" type="email" required autocomplete="email"></label>
-        <label class="f">Senha (mínimo 6 caracteres)<input id="sPass" type="password" minlength="6" required autocomplete="new-password"></label>
-        <button class="btn block">Criar minha conta</button>
-        <div class="msg" id="sMsg"></div>
+      <h3 class="fsec">👤 Dados pessoais</h3>
+      <div id="sPerson"></div>
+      <h3 class="fsec">📍 Endereço de entrega</h3>
+      <p class="muted" style="margin:-4px 0 10px;font-size:.88rem">Digite o CEP que preenchemos o resto para você.</p>
+      <div id="sAddress"></div>
+      <h3 class="fsec">🔐 Acesso</h3>
+      <div class="fgrid">
+        <label class="f" style="grid-column:1/-1">E-mail *<input id="sEmail" type="email" required autocomplete="email"></label>
+        <label class="f">Senha * (mín. 6 caracteres)<input id="sPass" type="password" minlength="6" required autocomplete="new-password"></label>
+        <label class="f">Confirme a senha *<input id="sPass2" type="password" minlength="6" required autocomplete="new-password"></label>
       </div>
+      <label class="check"><input type="checkbox" id="sTerms" required> Concordo em ter meus dados usados para processar e entregar meus pedidos.</label>
+      <button class="btn block" style="margin-top:10px">Criar minha conta</button>
+      <div class="msg" id="sMsg"></div>
     </form>
   </section>
 
@@ -48,17 +55,10 @@
     </div>
     <div id="pOrders"><div class="empty">Carregando…</div></div>
     <form class="panel" id="pData" hidden style="margin-bottom:30px">
-      <h3 style="margin-top:0">Dados de entrega</h3>
-      <div class="fgrid">
-        <label class="f">Nome completo<input id="dName" required></label>
-        <label class="f">Celular / WhatsApp<input id="dPhone" inputmode="tel" placeholder="(00) 00000-0000"></label>
-        <label class="f">CEP<input id="dCep" inputmode="numeric" placeholder="00000-000"></label>
-      </div>
-      <div class="fgrid" style="margin-top:12px">
-        <label class="f" style="grid-column:1/-1">Endereço (rua, número, complemento, bairro)<input id="dAddress"></label>
-        <label class="f">Cidade<input id="dCity"></label>
-        <label class="f">Estado (UF)<input id="dState" maxlength="2" style="text-transform:uppercase"></label>
-      </div>
+      <h3 class="fsec" style="margin-top:0">👤 Dados pessoais</h3>
+      <div id="dPerson"></div>
+      <h3 class="fsec">📍 Endereço de entrega</h3>
+      <div id="dAddress"></div>
       <p class="muted" style="font-size:.88rem">E-mail: <b id="dEmail"></b></p>
       <button class="btn">Salvar dados</button>
       <div class="msg" id="dMsg"></div>
@@ -87,10 +87,16 @@ $("loginForm").onsubmit = async e=>{
   e.preventDefault(); msg("lMsg","Entrando…",true);
   try{ await API.signIn($("lEmail").value, $("lPass").value); afterLogin(); }catch(err){ msg("lMsg", err.message); }
 };
+UDM.$("sPerson").innerHTML = UDM.PF.html({}, ["person"]);
+UDM.$("sAddress").innerHTML = UDM.PF.html({}, ["address"]);
+UDM.PF.bind($("signupForm"));
 $("signupForm").onsubmit = async e=>{
-  e.preventDefault(); msg("sMsg","Criando conta…",true);
+  e.preventDefault();
+  let f; try{ f = UDM.PF.read($("signupForm")); }catch(err){ msg("sMsg", err.message); return; }
+  if($("sPass").value !== $("sPass2").value){ msg("sMsg","As senhas não são iguais."); $("sPass2").focus(); return; }
+  msg("sMsg","Criando conta…",true);
   try{
-    const r = await API.signUp($("sEmail").value.trim(), $("sPass").value, $("sName").value.trim());
+    const r = await API.signUp($("sEmail").value.trim(), $("sPass").value, f);
     if(r.needsConfirm){ msg("sMsg","Conta criada! Enviamos um link de confirmação para o seu e-mail. Depois de confirmar, entre aqui.",true); return; }
     afterLogin();
   }catch(err){ msg("sMsg", err.message); }
@@ -110,11 +116,8 @@ document.querySelectorAll("[data-p]").forEach(b=>b.onclick=()=>{
 $("logout").onclick = async ()=>{ await API.signOut(); location.href = "index.html"; };
 $("pData").onsubmit = async e=>{
   e.preventDefault();
-  try{
-    await API.updateProfile({name:$("dName").value.trim(), phone:$("dPhone").value.trim(), cep:$("dCep").value.trim(),
-      address:$("dAddress").value.trim(), city:$("dCity").value.trim(), state:$("dState").value.trim().toUpperCase()});
-    msg("dMsg","Dados salvos ✓",true);
-  }catch(err){ msg("dMsg", err.message); }
+  let f; try{ f = UDM.PF.read($("pData")); }catch(err){ msg("dMsg", err.message); return; }
+  try{ await API.updateProfile(f); msg("dMsg","Dados salvos ✓",true); }catch(err){ msg("dMsg", err.message); }
 };
 
 async function boot(){
@@ -129,8 +132,8 @@ async function boot(){
   $("sub").textContent = "Aqui você acompanha seus pedidos e atualiza seus dados.";
   $("accountLbl").textContent = (u.name||u.email).split(" ")[0];
   $("adminLink").hidden = !u.is_admin;
-  $("dName").value=u.name||""; $("dPhone").value=u.phone||""; $("dCep").value=u.cep||"";
-  $("dAddress").value=u.address||""; $("dCity").value=u.city||""; $("dState").value=u.state||""; $("dEmail").textContent=u.email;
+  $("dPerson").innerHTML = UDM.PF.html(u, ["person"]); $("dAddress").innerHTML = UDM.PF.html(u, ["address"]); UDM.PF.bind($("pData"));
+  $("dEmail").textContent=u.email;
 
   const orders = await API.myOrders();
   $("pOrders").innerHTML = orders.length ? orders.map(o=>`

@@ -26,42 +26,97 @@
 const {$, esc, brl, pic, picBg, stockOf, catName} = UDM;
 UDM.renderChrome();
 const id = +new URLSearchParams(location.search).get("id");
-let product, chosen = null, qty = 1;
+let product, chosen = null, qty = 1, colorSel = null, gallery = [], gi = 0;
 
 function render(){
   const p = product, set = API.SIZE_SETS[p.size_type] || API.SIZE_SETS.unico;
   const vs = p.variants || [];
-  if(vs.length===1 && vs[0].stock>0) chosen = vs[0];
+  // galeria: fotos do produto + fotos das variações que não estejam na lista
+  gallery = UDM.imagesOf(p);
+  vs.forEach(v=>{ const u = UDM.safeUrl(v.image_url); if(u && !gallery.includes(u)) gallery.push(u); });
+  const colors = [...new Set(vs.map(v=>v.color||""))].filter((c,i,a)=>!(c==="" && a.length===1));
+  const hasColors = colors.length>0 && colors.some(c=>c);
+  if(hasColors){ colorSel = colors.find(c=>vs.some(v=>(v.color||"")===c && v.stock>0)) ?? colors[0]; }
+  const inColor = () => hasColors ? vs.filter(v=>(v.color||"")===colorSel) : vs;
+  if(inColor().length===1 && inColor()[0].stock>0) chosen = inColor()[0];
+
   document.title = `${p.name} · Universo da Mari`;
   $("crumbs").innerHTML = `<a href="index.html">Início</a> › <a href="index.html?cat=${esc(p.category)}">${esc(catName(p.category))}</a> › ${esc(p.name)}`;
   const n = p.price>=60?3:(p.price>=30?2:1);
   const off = p.old_price ? Math.round((1-p.price/p.old_price)*100) : 0;
   $("pd").innerHTML = `<div class="pd">
-    <div class="pic" style="background:${picBg(p)}">${pic(p)}</div>
+    <div class="gal">
+      <div class="pic" id="mainPic" style="background:${picBg(p)}">${pic(p)}
+        ${gallery.length>1?`<button class="gnav prev" id="gPrev" aria-label="Foto anterior">‹</button><button class="gnav next" id="gNext" aria-label="Próxima foto">›</button><span class="gcount" id="gCount"></span>`:""}
+      </div>
+      ${gallery.length>1?`<div class="thumbs" id="thumbs">${gallery.map((u,i)=>`<button data-g="${i}" aria-label="Foto ${i+1}"><img src="${esc(u)}" alt=""></button>`).join("")}</div>`:""}
+    </div>
     <div>
       <span class="eyebrow">${esc(catName(p.category))}</span>
       <h1>${esc(p.name)}</h1>
       <div class="price"><b>${brl(p.price)}</b>${p.old_price?`<s>${brl(p.old_price)}</s> <span class="tag sale" style="position:static">-${off}%</span>`:""}</div>
       <div class="inst">ou ${n}x de ${brl(p.price/n)} sem juros</div>
       <p class="desc">${esc(p.description)}</p>
+      ${hasColors?`<strong>Cor: <span id="colorName"></span></strong><div class="colors" id="colors">${colors.map(c=>{
+        const v0 = vs.find(v=>(v.color||"")===c && v.image_url), out = !vs.some(v=>(v.color||"")===c && v.stock>0);
+        return `<button data-c="${esc(c)}" ${out?"class='out' title='Esgotado'":""}>${v0?`<img src="${esc(UDM.safeUrl(v0.image_url))}" alt="">`:""}<span>${esc(c||"Padrão")}</span></button>`;}).join("")}</div>`:""}
       <strong>${esc(set.label)}</strong>
-      <div class="sizes" id="sizes">${vs.map(v=>`<button data-v="${v.id}" aria-pressed="${chosen&&chosen.id===v.id}" ${v.stock<=0?"disabled title='Esgotado'":""}>${esc(v.size)}</button>`).join("")}</div>
+      <div class="sizes" id="sizes"></div>
       <div class="stockinfo" id="stockinfo"></div>
       <div class="qtyrow">
         <div class="qty"><button id="minus" aria-label="Diminuir">−</button><b id="qty">1</b><button id="plus" aria-label="Aumentar">+</button></div>
         <button class="btn" id="add" style="flex:1">Adicionar à sacola</button>
       </div>
       <a class="btn ghost block" id="askWa" target="_blank" rel="noopener">💬 Tirar dúvida pelo WhatsApp</a>
-      <div class="feats"><span>🚚 Frete grátis acima de ${brl(UDM_CONFIG.FRETE_GRATIS)}</span><span>🔁 Troca grátis em até 7 dias</span><span>🔒 Compra segura</span></div>
+      <div class="feats" id="feats"></div>
     </div></div>`;
+  UDM.onSettings(S=>{ if($("feats")) $("feats").innerHTML = (S.product_feats||[]).map(f=>`<span>${esc(f.icon)} ${esc(f.text)}</span>`).join(""); });
   $("askWa").href = `https://wa.me/${UDM_CONFIG.WHATSAPP}?text=${encodeURIComponent(`Olá! Tenho uma dúvida sobre o produto: ${p.name}`)}`;
   if(stockOf(p)===0){ $("add").disabled = true; $("add").textContent = "Esgotado"; }
-  updateInfo();
-  $("sizes").onclick = e=>{ const b=e.target.closest("[data-v]"); if(!b||b.disabled) return; chosen = vs.find(v=>v.id===+b.dataset.v); qty=1; [...$("sizes").children].forEach(x=>x.setAttribute("aria-pressed", x===b)); updateInfo(); };
+
+  function showPhoto(i){
+    if(!gallery.length) return;
+    gi = (i + gallery.length) % gallery.length;
+    $("mainPic").querySelector("img,svg").outerHTML = `<img src="${esc(gallery[gi])}" alt="${esc(p.name)}">`;
+    $("mainPic").style.background = "var(--soft)";
+    if($("gCount")) $("gCount").textContent = `${gi+1}/${gallery.length}`;
+    document.querySelectorAll("#thumbs [data-g]").forEach(b=>b.classList.toggle("on", +b.dataset.g===gi));
+  }
+  const showUrl = u => { const i = gallery.indexOf(UDM.safeUrl(u)); if(i>=0) showPhoto(i); };
+  function renderSizes(){
+    const list = inColor();
+    $("sizes").innerHTML = list.map(v=>`<button data-v="${v.id}" aria-pressed="${chosen&&chosen.id===v.id}" ${v.stock<=0?"disabled title='Esgotado'":""}>${esc(v.size)}</button>`).join("");
+    if(hasColors){
+      $("colorName").textContent = colorSel || "Padrão";
+      document.querySelectorAll("#colors [data-c]").forEach(b=>b.setAttribute("aria-pressed", b.dataset.c===colorSel));
+    }
+  }
+  if(gallery.length) showPhoto(0);
+  if(hasColors){ const v0 = inColor().find(v=>v.image_url); if(v0) showUrl(v0.image_url); }
+  if(chosen && chosen.image_url) showUrl(chosen.image_url);
+  renderSizes(); updateInfo();
+
+  if($("gPrev")){ $("gPrev").onclick = ()=>showPhoto(gi-1); $("gNext").onclick = ()=>showPhoto(gi+1); }
+  if($("thumbs")) $("thumbs").onclick = e=>{ const b=e.target.closest("[data-g]"); if(b) showPhoto(+b.dataset.g); };
+  let tx=null; $("mainPic").addEventListener("touchstart", e=>{ tx=e.touches[0].clientX; }, {passive:true});
+  $("mainPic").addEventListener("touchend", e=>{ if(tx===null||gallery.length<2) return; const dx=e.changedTouches[0].clientX-tx; if(Math.abs(dx)>40) showPhoto(gi+(dx<0?1:-1)); tx=null; });
+  if(hasColors) $("colors").onclick = e=>{
+    const b = e.target.closest("[data-c]"); if(!b) return;
+    colorSel = b.dataset.c; chosen = null; qty = 1;
+    const list = inColor(); if(list.length===1 && list[0].stock>0) chosen = list[0];
+    const v0 = list.find(v=>v.image_url); if(v0) showUrl(v0.image_url);
+    renderSizes(); updateInfo();
+  };
+  $("sizes").onclick = e=>{
+    const b=e.target.closest("[data-v]"); if(!b||b.disabled) return;
+    chosen = vs.find(v=>v.id===+b.dataset.v); qty=1;
+    if(chosen.image_url) showUrl(chosen.image_url);
+    renderSizes(); updateInfo();
+  };
   $("minus").onclick = ()=>{ if(qty>1){ qty--; updateInfo(); } };
   $("plus").onclick = ()=>{ if(!chosen || qty<chosen.stock){ qty++; updateInfo(); } else UDM.toast("Quantidade máxima em estoque"); };
   $("add").onclick = ()=>{
-    if(!chosen){ $("stockinfo").className="stockinfo low"; $("stockinfo").textContent = `Escolha ${set.label.toLowerCase()==="volume"?"o volume":set.label.toLowerCase()==="numeração"?"a numeração":"o tamanho"} para continuar.`; return; }
+    if(!chosen){ $("stockinfo").className="stockinfo low"; $("stockinfo").textContent = hasColors && !colorSel ? "Escolha a cor para continuar." : `Escolha ${set.label==="Volume"?"o volume":set.label==="Numeração"?"a numeração":"o tamanho"} para continuar.`; return; }
     const inCart = (UDM.Cart.get().find(i=>i.variant_id===chosen.id)||{qty:0}).qty;
     if(inCart+qty > chosen.stock){ UDM.toast(`Só temos ${chosen.stock} em estoque (${inCart} já na sacola)`); return; }
     UDM.Cart.add(chosen.id, p.id, qty); UDM.toast(`${p.name} adicionado à sacola 💖`); UDM.openCart();

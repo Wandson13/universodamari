@@ -29,6 +29,7 @@
       <button data-tab="stock" aria-selected="false">📦 Estoque</button>
       <button data-tab="orders" aria-selected="false">🧾 Pedidos</button>
       <button data-tab="customers" aria-selected="false">👥 Clientes</button>
+      <button data-tab="look" aria-selected="false">✨ Aparência da loja</button>
     </div>
 
     <div data-panel="dash">
@@ -66,48 +67,111 @@
 
     <div data-panel="customers" hidden>
       <div class="toolbar"><input id="cSearch" type="search" placeholder="Buscar cliente…"></div>
-      <div class="tablewrap"><table><thead><tr><th>Cliente</th><th>E-mail</th><th>WhatsApp</th><th>Cidade</th><th>Pedidos</th><th>Total gasto</th><th>Desde</th></tr></thead><tbody id="cRows"></tbody></table></div>
+      <div class="tablewrap"><table><thead><tr><th>Cliente</th><th>E-mail</th><th>WhatsApp</th><th>CPF</th><th>Gênero</th><th>Cidade</th><th>Pedidos</th><th>Total gasto</th><th>Desde</th></tr></thead><tbody id="cRows"></tbody></table></div>
+    </div>
+    <div data-panel="look" hidden>
+      <form id="lookForm">
+        <p class="muted">Edite os textos da loja. Nas listas, use ＋ para adicionar itens, ▲▼ para mudar a ordem e ✕ para remover. Dica: no ícone dá para colar qualquer emoji (🚚 💳 🎁 ⭐ 💖 📦 🛍️).</p>
+
+        <section class="msec">
+          <div class="msec-h"><h4>Faixa amarela do topo</h4></div>
+          <label class="f">Texto (deixe vazio para esconder)<input id="sPromo"></label>
+        </section>
+
+        <section class="msec">
+          <div class="msec-h"><h4>Destaque da página inicial</h4></div>
+          <div style="display:grid;gap:12px">
+            <label class="f">Título <span class="muted" style="font-weight:600">— a palavra entre *asteriscos* fica rosa; Enter quebra a linha</span><textarea id="sHeroTitle" style="min-height:64px"></textarea></label>
+            <label class="f">Texto<textarea id="sHeroText" style="min-height:64px"></textarea></label>
+            <label class="f">Texto do botão<input id="sHeroBtn"></label>
+          </div>
+          <h4 style="margin:16px 0 8px">Itens abaixo do botão</h4>
+          <div class="ledit" id="lHeroPerks"></div>
+        </section>
+
+        <section class="msec">
+          <div class="msec-h"><h4>Faixa de vantagens (acima do rodapé)</h4></div>
+          <div class="ledit" id="lPerkbar"></div>
+        </section>
+
+        <section class="msec">
+          <div class="msec-h"><h4>Página do produto</h4><span class="muted">Itens que aparecem abaixo do botão de comprar</span></div>
+          <div class="ledit" id="lFeats"></div>
+        </section>
+
+        <section class="msec">
+          <div class="msec-h"><h4>Rodapé</h4></div>
+          <div style="display:grid;gap:12px">
+            <label class="f">Texto sobre a loja<textarea id="sFooterText" style="min-height:64px"></textarea></label>
+            <label class="f">Horário de atendimento<textarea id="sHours" style="min-height:64px"></textarea></label>
+            <label class="f">Instagram (opcional: @usuario ou link)<input id="sInsta" placeholder="@universodamari"></label>
+          </div>
+          <h4 style="margin:16px 0 8px">Formas de pagamento</h4>
+          <div class="ledit" id="lPays"></div>
+        </section>
+
+        <div class="msg" id="lookMsg"></div>
+        <div class="mfoot" style="position:sticky;bottom:0">
+          <button type="button" class="btn ghost" id="lookReset">Restaurar textos padrão</button>
+          <span style="display:flex;gap:10px;flex-wrap:wrap"><a class="btn ghost" href="index.html" target="_blank">Ver loja</a><button class="btn" id="lookSave">Salvar alterações</button></span>
+        </div>
+      </form>
     </div>
   </section>
 </main>
 
 <!-- Modal de produto -->
-<div class="modal" id="pModal" role="dialog" aria-modal="true" aria-labelledby="pmTitle">
+<div class="modal wide" id="pModal" role="dialog" aria-modal="true" aria-labelledby="pmTitle">
   <form id="pForm">
     <div class="mh"><h3 id="pmTitle">Produto</h3><button type="button" class="x" id="pmClose" aria-label="Fechar">×</button></div>
-    <div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin-bottom:14px">
-      <div class="preview" id="pmPreview"></div>
-      <div style="display:grid;gap:8px;flex:1;min-width:200px">
-        <label class="f">Foto do produto<input id="pmFile" type="file" accept="image/*"></label>
-        <button type="button" class="btn ghost sm" id="pmNoPhoto" style="justify-self:start">Remover foto</button>
+
+    <section class="msec">
+      <div class="msec-h"><h4>📷 Fotos</h4><span class="muted">A primeira é a capa. Use ◀ ▶ para mudar a ordem.</span></div>
+      <div class="photos" id="pmPhotos"></div>
+      <input id="pmFile" type="file" accept="image/*" multiple hidden>
+      <div class="msg" id="pmPhotoMsg"></div>
+    </section>
+
+    <section class="msec">
+      <div class="msec-h"><h4>📝 Informações</h4></div>
+      <div class="fgrid">
+        <label class="f" style="grid-column:1/-1">Nome<input id="pmName" required></label>
+        <label class="f">Categoria<select id="pmCat"></select></label>
+        <label class="f">Preço (R$)<input id="pmPrice" type="number" step="0.01" min="0" required></label>
+        <label class="f">Preço antigo (opcional)<input id="pmOld" type="number" step="0.01" min="0"></label>
+        <label class="f">Selo (opcional)<input id="pmTag" placeholder="Novo, Kit, Mais vendido…"></label>
       </div>
-    </div>
-    <div class="fgrid">
-      <label class="f" style="grid-column:1/-1">Nome<input id="pmName" required></label>
-      <label class="f">Categoria<select id="pmCat"></select></label>
-      <label class="f">Preço (R$)<input id="pmPrice" type="number" step="0.01" min="0" required></label>
-      <label class="f">Preço antigo (opcional)<input id="pmOld" type="number" step="0.01" min="0"></label>
-      <label class="f">Selo (opcional)<input id="pmTag" placeholder="Novo, Kit, Mais vendido…"></label>
-    </div>
-    <label class="f" style="margin-top:12px">Descrição<textarea id="pmDesc"></textarea></label>
-    <details style="margin-top:12px"><summary style="cursor:pointer;font-weight:700">Ilustração (usada quando não há foto)</summary>
-      <div class="fgrid" style="margin-top:10px">
-        <label class="f">Desenho<select id="pmShape"></select></label>
-        <label class="f">Cor<input id="pmColor" type="color" style="height:44px;padding:4px"></label>
-        <label class="f">Fundo<input id="pmBg" type="color" style="height:44px;padding:4px"></label>
+      <label class="f" style="margin-top:12px">Descrição<textarea id="pmDesc"></textarea></label>
+      <details style="margin-top:12px"><summary style="cursor:pointer;font-weight:700">Ilustração (usada quando não há foto)</summary>
+        <div class="fgrid" style="margin-top:10px">
+          <label class="f">Desenho<select id="pmShape"></select></label>
+          <label class="f">Cor<input id="pmColor" type="color" style="height:44px;padding:4px"></label>
+          <label class="f">Fundo<input id="pmBg" type="color" style="height:44px;padding:4px"></label>
+          <div class="preview" id="pmPreview"></div>
+        </div>
+      </details>
+    </section>
+
+    <section class="msec">
+      <div class="msec-h"><h4>🎨 Variações e estoque</h4><span class="muted">Escolha uma foto para cada variação: no site, ao clicar nela, a foto muda.</span></div>
+      <div class="fgrid">
+        <label class="f">Tipo de tamanho<select id="pmSizeType">
+          <option value="roupa">Roupa (PP–GG)</option><option value="pe">Calçado (34–43)</option>
+          <option value="ml">Perfume (50/100 ml)</option><option value="unico">Tamanho único</option></select></label>
+        <label class="f" style="grid-column:span 2">Cores (opcional, separe por vírgula)<input id="pmColors" placeholder="Ex.: Rosa, Preto, Azul"></label>
       </div>
-    </details>
-    <h4 style="margin:18px 0 8px">Variações e estoque</h4>
-    <div class="fgrid" style="margin-bottom:10px">
-      <label class="f">Tipo de variação<select id="pmSizeType">
-        <option value="roupa">Tamanhos de roupa (PP–GG)</option><option value="pe">Numeração de calçado</option>
-        <option value="ml">Volume de perfume</option><option value="unico">Tamanho único</option></select></label>
-    </div>
-    <div id="pmVariants"></div>
-    <button type="button" class="btn ghost sm" id="pmAddVar">+ Adicionar variação</button>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 14px">
+        <button type="button" class="btn dark sm" id="pmGrid">⚡ Montar variações (cores × tamanhos)</button>
+        <button type="button" class="btn ghost sm" id="pmAddVar">+ Adicionar uma variação</button>
+      </div>
+      <div class="vhead"><span>Cor</span><span>Tamanho</span><span>Estoque</span><span>Foto</span><span></span></div>
+      <div id="pmVariants"></div>
+      <div class="muted" id="pmTotal" style="font-size:.88rem;margin-top:6px"></div>
+    </section>
+
     <label style="display:flex;gap:8px;align-items:center;margin:16px 0;font-weight:700"><input type="checkbox" id="pmActive" style="width:auto"> Produto visível na loja</label>
     <div class="msg" id="pmMsg"></div>
-    <div style="display:flex;gap:10px;justify-content:space-between;flex-wrap:wrap">
+    <div class="mfoot">
       <button type="button" class="btn danger" id="pmDelete">Excluir produto</button>
       <button class="btn" id="pmSave">Salvar produto</button>
     </div>
@@ -137,7 +201,7 @@ async function boot(){
   $("loginForm").hidden=true; $("app").hidden=false;
   $("sub").textContent = `Logado como ${u.email}`;
   $("accountLbl").textContent = (u.name||u.email).split(" ")[0];
-  await reload();
+  await reload(); loadLook();
 }
 async function reload(){
   [products, orders, customers] = await Promise.all([API.listProducts({all:true}), API.adminOrders(), API.adminCustomers()]);
@@ -168,7 +232,7 @@ function renderDash(){
     [customers.length, "Clientes"]
   ].map(([n,l])=>`<div class="stat"><b>${esc(n)}</b><span>${l}</span></div>`).join("");
   $("lastOrders").innerHTML = orders.slice(0,5).map(orderCard).join("") || `<p class="muted">Nenhum pedido ainda.</p>`;
-  $("lowList").innerHTML = low.length ? `<div class="tablewrap"><table><tbody>${low.slice(0,12).map(({p,v})=>`<tr><td>${esc(p.name)}</td><td>${esc(v.size)}</td><td class="low-stock">${v.stock}</td></tr>`).join("")}</tbody></table></div>` : `<p class="muted">Tudo certo com o estoque ✓</p>`;
+  $("lowList").innerHTML = low.length ? `<div class="tablewrap"><table><tbody>${low.slice(0,12).map(({p,v})=>`<tr><td>${esc(p.name)}</td><td>${esc(UDM.vLabel(v))}</td><td class="low-stock">${v.stock}</td></tr>`).join("")}</tbody></table></div>` : `<p class="muted">Tudo certo com o estoque ✓</p>`;
 }
 
 // ===== Produtos =====
@@ -191,7 +255,9 @@ $("newProduct").onclick = ()=>openProduct(null);
 // Modal de produto
 $("pmCat").innerHTML = API.CATEGORIES.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join("");
 $("pmShape").innerHTML = Object.entries(UDM.SHAPE_NAMES).map(([k,v])=>`<option value="${k}">${v}</option>`).join("");
-let editing = null, draftImage = null, draftVariants = [];
+let editing = null, draftImages = [], draftVariants = [], pickerFor = null;
+const pmMsg = (t, ok, id="pmMsg") => { $(id).className = "msg " + (ok?"ok":"err"); $(id).textContent = t; };
+
 function openProduct(p){
   editing = p;
   $("pmTitle").textContent = p ? "Editar produto" : "Novo produto";
@@ -200,61 +266,125 @@ function openProduct(p){
   $("pmDesc").value = p?.description || ""; $("pmShape").value = p?.shape || "star";
   $("pmColor").value = UDM.safeColor(p?.color || "#ff4f9a"); $("pmBg").value = UDM.safeColor(p?.bg || "#ffe6f1");
   $("pmSizeType").value = p?.size_type || "roupa"; $("pmActive").checked = p ? p.active : true;
-  draftImage = p?.image_url || null; $("pmFile").value = "";
-  draftVariants = p ? p.variants.map(v=>({...v})) : API.SIZE_SETS.roupa.sizes.map(size=>({size, stock:0}));
-  $("pmDelete").hidden = !p; $("pmMsg").textContent = "";
-  renderVariants(); renderPreview();
-  $("pModal").classList.add("on"); $("overlay").classList.add("on");
+  draftImages = p ? UDM.imagesOf(p) : [];
+  draftVariants = p ? p.variants.map(v=>({...v, color:v.color||""})) : API.SIZE_SETS.roupa.sizes.map(size=>({color:"", size, stock:0, image_url:null}));
+  $("pmColors").value = [...new Set(draftVariants.map(v=>v.color).filter(Boolean))].join(", ");
+  pickerFor = null; $("pmDelete").hidden = !p; $("pmMsg").textContent = ""; $("pmPhotoMsg").textContent = ""; $("pmFile").value = "";
+  renderPhotos(); renderVariants(); renderPreview();
+  $("pModal").classList.add("on"); $("overlay").classList.add("on"); $("pModal").scrollTop = 0;
 }
+
+// --- Fotos ---
+function renderPhotos(){
+  $("pmPhotos").innerHTML = draftImages.map((u,i)=>`<div class="ph">
+      <img src="${esc(u)}" alt="Foto ${i+1}">
+      ${i===0?`<span class="cover">Capa</span>`:""}
+      <div class="ph-act">
+        <button type="button" data-pm="left" data-i="${i}" ${i===0?"disabled":""} aria-label="Mover para a esquerda">◀</button>
+        ${i>0?`<button type="button" data-pm="cover" data-i="${i}" title="Usar como capa" aria-label="Usar como capa">★</button>`:""}
+        <button type="button" data-pm="right" data-i="${i}" ${i===draftImages.length-1?"disabled":""} aria-label="Mover para a direita">▶</button>
+        <button type="button" data-pm="del" data-i="${i}" aria-label="Remover foto">✕</button>
+      </div></div>`).join("") +
+    `<button type="button" class="ph add" id="pmAddPhoto"><span>＋</span>Adicionar fotos</button>`;
+  renderPreview();
+}
+$("pmPhotos").onclick = e=>{
+  if(e.target.closest("#pmAddPhoto")){ $("pmFile").click(); return; }
+  const b = e.target.closest("[data-pm]"); if(!b) return;
+  const i = +b.dataset.i, a = draftImages;
+  if(b.dataset.pm==="left") [a[i-1],a[i]] = [a[i],a[i-1]];
+  if(b.dataset.pm==="right") [a[i+1],a[i]] = [a[i],a[i+1]];
+  if(b.dataset.pm==="cover") a.unshift(a.splice(i,1)[0]);
+  if(b.dataset.pm==="del"){ const u=a.splice(i,1)[0]; draftVariants.forEach(v=>{ if(v.image_url===u) v.image_url=null; }); renderVariants(); }
+  renderPhotos();
+};
+$("pmFile").onchange = async ()=>{
+  const files = [...$("pmFile").files]; if(!files.length) return;
+  let done = 0;
+  for(const f of files){
+    pmMsg(`Enviando foto ${done+1} de ${files.length}…`, true, "pmPhotoMsg");
+    try{ draftImages.push(await API.uploadImage(f)); done++; renderPhotos(); renderVariants(); }
+    catch(err){ pmMsg(`Erro ao enviar "${f.name}": ${err.message}`, false, "pmPhotoMsg"); $("pmFile").value=""; return; }
+  }
+  pmMsg(`${done} foto${done>1?"s":""} adicionada${done>1?"s":""} ✓`, true, "pmPhotoMsg"); $("pmFile").value = "";
+};
 function renderPreview(){
-  const p = {image_url:draftImage, shape:$("pmShape").value, color:$("pmColor").value, bg:$("pmBg").value, name:$("pmName").value};
-  $("pmPreview").style.background = picBg(p); $("pmPreview").innerHTML = pic(p);
-  $("pmNoPhoto").hidden = !draftImage;
+  const p = {images:draftImages, shape:$("pmShape").value, color:$("pmColor").value, bg:$("pmBg").value, name:$("pmName").value};
+  $("pmPreview").style.background = picBg({...p, images:[]}); $("pmPreview").innerHTML = pic({...p, images:[]});
 }
+["pmShape","pmColor","pmBg"].forEach(id=>$(id).oninput = renderPreview);
+
+// --- Variações ---
 function renderVariants(){
+  const total = draftVariants.reduce((a,v)=>a+(v.stock||0),0);
+  $("pmTotal").textContent = draftVariants.length ? `${draftVariants.length} variações · ${total} peças em estoque` : "";
   $("pmVariants").innerHTML = draftVariants.map((v,i)=>`<div class="vrow">
-    <input data-vs="${i}" value="${esc(v.size)}" placeholder="Tamanho" aria-label="Variação">
-    <input data-vq="${i}" type="number" min="0" value="${v.stock}" aria-label="Quantidade">
-    <button type="button" class="btn ghost sm" data-vr="${i}" aria-label="Remover">✕</button></div>`).join("") || `<p class="muted">Sem variações — adicione pelo menos uma.</p>`;
+      <input data-vc="${i}" value="${esc(v.color||"")}" placeholder="—" aria-label="Cor">
+      <input data-vs="${i}" value="${esc(v.size)}" placeholder="Tamanho" aria-label="Tamanho">
+      <input data-vq="${i}" type="number" min="0" value="${v.stock}" aria-label="Estoque">
+      <button type="button" class="vph ${pickerFor===i?"on":""}" data-vp="${i}" title="Escolher foto" aria-label="Escolher foto">${v.image_url?`<img src="${esc(v.image_url)}" alt="">`:"📷"}</button>
+      <button type="button" class="btn ghost sm" data-vr="${i}" aria-label="Remover">✕</button>
+    </div>${pickerFor===i?`<div class="vpick">${draftImages.length?draftImages.map(u=>`<button type="button" data-pick="${esc(u)}" class="${v.image_url===u?"on":""}"><img src="${esc(u)}" alt=""></button>`).join("")+`<button type="button" data-pick="" class="none">Sem foto</button>`:`<span class="muted">Adicione fotos na seção 📷 Fotos acima para escolher aqui.</span>`}</div>`:""}`).join("")
+    || `<p class="muted">Sem variações — adicione pelo menos uma.</p>`;
 }
 $("pmVariants").oninput = e=>{
-  if(e.target.dataset.vs) draftVariants[+e.target.dataset.vs].size = e.target.value;
-  if(e.target.dataset.vq) draftVariants[+e.target.dataset.vq].stock = Math.max(0, parseInt(e.target.value)||0);
+  const t = e.target;
+  if(t.dataset.vc) draftVariants[+t.dataset.vc].color = t.value;
+  if(t.dataset.vs) draftVariants[+t.dataset.vs].size = t.value;
+  if(t.dataset.vq){ draftVariants[+t.dataset.vq].stock = Math.max(0, parseInt(t.value)||0); const total=draftVariants.reduce((a,v)=>a+(v.stock||0),0); $("pmTotal").textContent = `${draftVariants.length} variações · ${total} peças em estoque`; }
 };
-$("pmVariants").onclick = e=>{ const b=e.target.closest("[data-vr]"); if(b){ draftVariants.splice(+b.dataset.vr,1); renderVariants(); } };
-$("pmAddVar").onclick = ()=>{ draftVariants.push({size:"", stock:0}); renderVariants(); };
-$("pmSizeType").onchange = ()=>{
-  const old = Object.fromEntries(draftVariants.map(v=>[v.size,v]));
-  draftVariants = API.SIZE_SETS[$("pmSizeType").value].sizes.map(size=>old[size] || {size, stock:0});
-  renderVariants();
+$("pmVariants").onclick = e=>{
+  const r = e.target.closest("[data-vr]"); if(r){ draftVariants.splice(+r.dataset.vr,1); pickerFor=null; renderVariants(); return; }
+  const ph = e.target.closest("[data-vp]"); if(ph){ pickerFor = pickerFor===+ph.dataset.vp ? null : +ph.dataset.vp; renderVariants(); return; }
+  const pk = e.target.closest("[data-pick]");
+  if(pk){
+    const v = draftVariants[pickerFor], url = pk.dataset.pick || null;
+    v.image_url = url;
+    // mesma foto para as outras variações da mesma cor que ainda não têm foto
+    let n = 0;
+    if(url && v.color) draftVariants.forEach(o=>{ if(o!==v && o.color.trim().toLowerCase()===v.color.trim().toLowerCase() && !o.image_url){ o.image_url = url; n++; } });
+    pickerFor = null; renderVariants();
+    if(n) UDM.toast(`Foto aplicada também aos outros tamanhos da cor ${v.color}`);
+  }
 };
-["pmShape","pmColor","pmBg"].forEach(id=>$(id).oninput = renderPreview);
-$("pmFile").onchange = async ()=>{
-  const f = $("pmFile").files[0]; if(!f) return;
-  $("pmMsg").className="msg ok"; $("pmMsg").textContent = "Enviando foto…";
-  try{ draftImage = await API.uploadImage(f); renderPreview(); $("pmMsg").textContent = "Foto carregada ✓"; }
-  catch(err){ $("pmMsg").className="msg err"; $("pmMsg").textContent = "Erro ao enviar foto: " + err.message; }
+$("pmAddVar").onclick = ()=>{ draftVariants.push({color:"", size:"", stock:0, image_url:null}); pickerFor=null; renderVariants(); };
+$("pmGrid").onclick = ()=>{
+  const colors = $("pmColors").value.split(",").map(c=>c.trim()).filter(Boolean);
+  const sizes = API.SIZE_SETS[$("pmSizeType").value].sizes;
+  const key = v => `${(v.color||"").trim().toLowerCase()}|${v.size.trim().toLowerCase()}`;
+  const old = Object.fromEntries(draftVariants.map(v=>[key(v), v]));
+  const next = [];
+  (colors.length ? colors : [""]).forEach(color=>sizes.forEach(size=>{
+    const k = key({color,size});
+    const prevPhoto = (draftVariants.find(v=>(v.color||"").trim().toLowerCase()===color.toLowerCase() && v.image_url)||{}).image_url || null;
+    next.push(old[k] ? {...old[k], color} : {color, size, stock:0, image_url: color ? prevPhoto : null});
+  }));
+  const lost = draftVariants.filter(v=>!next.includes(v) && !next.some(n=>n.id && n.id===v.id) && v.stock>0).length;
+  draftVariants = next; pickerFor = null; renderVariants();
+  UDM.toast(`${next.length} variações montadas` + (lost?` · ${lost} antiga(s) com estoque removida(s)`:""));
 };
-$("pmNoPhoto").onclick = ()=>{ draftImage = null; $("pmFile").value=""; renderPreview(); };
+$("pmSizeType").onchange = ()=>$("pmGrid").click();
 $("pmClose").onclick = UDM.closeOverlays;
+
 $("pForm").onsubmit = async e=>{
   e.preventDefault();
-  const vs = draftVariants.map(v=>({...v, size:v.size.trim()})).filter(v=>v.size);
-  if(!vs.length){ $("pmMsg").className="msg err"; $("pmMsg").textContent = "Adicione pelo menos uma variação (ex.: Único)."; return; }
-  if(new Set(vs.map(v=>v.size)).size !== vs.length){ $("pmMsg").className="msg err"; $("pmMsg").textContent = "Há variações repetidas."; return; }
+  const vs = draftVariants.map(v=>({...v, color:(v.color||"").trim(), size:(v.size||"").trim()})).filter(v=>v.size);
+  if(!vs.length){ pmMsg("Adicione pelo menos uma variação (ex.: tamanho Único)."); return; }
+  const keys = vs.map(v=>`${v.color.toLowerCase()}|${v.size.toLowerCase()}`);
+  if(new Set(keys).size !== keys.length){ pmMsg("Há variações repetidas (mesma cor e tamanho)."); return; }
   const data = {id:editing?.id, name:$("pmName").value.trim(), category:$("pmCat").value, description:$("pmDesc").value.trim(),
     price:Number($("pmPrice").value), old_price:$("pmOld").value?Number($("pmOld").value):null, tag:$("pmTag").value.trim()||null,
-    size_type:$("pmSizeType").value, image_url:draftImage, shape:$("pmShape").value, color:$("pmColor").value, bg:$("pmBg").value, active:$("pmActive").checked};
-  $("pmSave").disabled = true;
-  try{ await API.saveProduct(data, vs); UDM.closeOverlays(); UDM.toast("Produto salvo ✓"); await reload(); }
-  catch(err){ $("pmMsg").className="msg err"; $("pmMsg").textContent = err.message; }
+    size_type:$("pmSizeType").value, images:draftImages, shape:$("pmShape").value, color:$("pmColor").value, bg:$("pmBg").value, active:$("pmActive").checked};
+  $("pmSave").disabled = true; pmMsg("Salvando…", true);
+  try{ await API.saveProduct(data, vs.map(v=>({...v, color:v.color||null}))); UDM.closeOverlays(); UDM.toast("Produto salvo ✓"); await reload(); }
+  catch(err){ pmMsg(err.message); }
   $("pmSave").disabled = false;
 };
 $("pmDelete").onclick = async ()=>{
   const b = $("pmDelete");
   if(b.dataset.confirm!=="1"){ b.dataset.confirm="1"; b.textContent="Clique de novo para confirmar"; setTimeout(()=>{ b.dataset.confirm=""; b.textContent="Excluir produto"; },4000); return; }
   try{ await API.deleteProduct(editing.id); UDM.closeOverlays(); UDM.toast("Produto excluído"); await reload(); }
-  catch(err){ $("pmMsg").className="msg err"; $("pmMsg").textContent = err.message; }
+  catch(err){ pmMsg(err.message); }
 };
 
 // ===== Estoque =====
@@ -263,7 +393,7 @@ function renderStock(){
   const rows = [];
   products.filter(p=>!q||norm(p.name).includes(q)).forEach(p=>(p.variants||[]).forEach(v=>{
     if(f==="low" && v.stock>3) return; if(f==="zero" && v.stock>0) return;
-    rows.push(`<tr><td><b>${esc(p.name)}</b>${p.active?"":" <span class='muted'>(oculto)</span>"}</td><td>${esc(v.size)}</td>
+    rows.push(`<tr><td><b>${esc(p.name)}</b>${p.active?"":" <span class='muted'>(oculto)</span>"}</td><td>${esc(UDM.vLabel(v))}</td>
       <td><input class="stock-in" type="number" min="0" value="${v.stock}" data-sv="${v.id}" aria-label="Quantidade"> ${v.stock<=3?`<span class="low-stock">baixo</span>`:""}</td>
       <td><button class="btn ghost sm" data-save="${v.id}">Salvar</button></td></tr>`);
   }));
@@ -283,7 +413,7 @@ function orderCard(o){
   const wa = String(o.phone||"").replace(/\D/g,"");
   return `<div class="order">
     <div class="oh"><b>Pedido #${o.id} · ${esc(o.customer_name||"")}</b><span class="status ${esc(o.status)}">${esc(STATUS[o.status]||o.status)}</span></div>
-    <div class="muted" style="font-size:.88rem">${fmtDate(o.created_at)} · ${esc(o.payment||"")} · ${esc(o.phone||"")}</div>
+    <div class="muted" style="font-size:.88rem">${fmtDate(o.created_at)} · ${esc(o.payment||"")} · ${esc(o.phone||"")}${o.cpf?` · CPF ${esc(o.cpf)}`:""}</div>
     <div style="font-size:.9rem;margin:6px 0">${(o.items||[]).map(i=>`${i.qty}x ${esc(i.name)} (${esc(i.size)})`).join(" · ")}</div>
     <div class="muted" style="font-size:.85rem">${esc(o.address||"")} — ${esc(o.city||"")}/${esc(o.state||"")} — CEP ${esc(o.cep||"")}${o.notes?`<br>Obs.: ${esc(o.notes)}`:""}</div>
     <div class="row" style="margin-top:8px;align-items:center;flex-wrap:wrap">
@@ -308,14 +438,68 @@ document.addEventListener("change", async e=>{
 // ===== Clientes =====
 function renderCustomers(){
   const q = norm($("cSearch").value);
-  $("cRows").innerHTML = customers.filter(c=>!q||norm(`${c.name} ${c.email||""} ${c.phone}`).includes(q)).map(c=>{
+  $("cRows").innerHTML = customers.filter(c=>!q||norm(`${c.name} ${c.email||""} ${c.phone} ${c.cpf||""}`).includes(q)).map(c=>{
     const os = orders.filter(o=>o.user_id===c.id && o.status!=="cancelado");
-    return `<tr><td><b>${esc(c.name||"—")}</b>${c.is_admin?" <span class='status'>admin</span>":""}</td><td>${esc(c.email||"")}</td><td>${esc(c.phone||"")}</td>
+    return `<tr><td><b>${esc(c.name||"—")}</b>${c.is_admin?" <span class='status'>admin</span>":""}</td><td>${esc(c.email||"")}</td><td>${esc(c.phone||"")}</td><td>${esc(c.cpf||"")}</td><td>${esc(c.gender||"")}</td>
       <td>${esc(c.city||"")}${c.state?"/"+esc(c.state):""}</td><td>${os.length}</td><td>${brl(os.reduce((a,o)=>a+Number(o.total),0))}</td>
       <td>${c.created_at?new Date(c.created_at).toLocaleDateString("pt-BR"):""}</td></tr>`;
-  }).join("") || `<tr><td colspan="7" class="muted">Nenhum cliente.</td></tr>`;
+  }).join("") || `<tr><td colspan="9" class="muted">Nenhum cliente.</td></tr>`;
 }
 $("cSearch").oninput = renderCustomers;
+
+// ===== Aparência da loja =====
+let look = null;
+const LISTS = {
+  hero_perks:    {el:"lHeroPerks", fields:[["icon","Ícone",70],["bold","Destaque (negrito)"],["text","Texto"]], blank:{icon:"⭐",bold:"",text:""}, add:"＋ Adicionar item"},
+  perkbar:       {el:"lPerkbar",   fields:[["icon","Ícone",70],["title","Título"],["text","Subtítulo"]],   blank:{icon:"⭐",title:"",text:""}, add:"＋ Adicionar vantagem"},
+  product_feats: {el:"lFeats",     fields:[["icon","Ícone",70],["text","Texto"]],                          blank:{icon:"⭐",text:""}, add:"＋ Adicionar item"},
+  payments:      {el:"lPays",      fields:[["_","Forma de pagamento"]],                                    blank:"", add:"＋ Adicionar forma de pagamento", plain:true}
+};
+function renderList(key){
+  const L = LISTS[key], items = look[key];
+  $(L.el).innerHTML = items.map((it,i)=>`<div class="lrow" style="grid-template-columns:${L.fields.map(f=>f[2]?f[2]+"px":"1fr").join(" ")} auto">
+      ${L.fields.map(([f,label])=>`<input data-l="${key}" data-i="${i}" data-f="${f}" value="${esc(L.plain?it:it[f])}" placeholder="${label}" aria-label="${label}">`).join("")}
+      <span class="lbtns"><button type="button" data-lm="up" data-l="${key}" data-i="${i}" ${i===0?"disabled":""} aria-label="Subir">▲</button><button type="button" data-lm="down" data-l="${key}" data-i="${i}" ${i===items.length-1?"disabled":""} aria-label="Descer">▼</button><button type="button" data-lm="del" data-l="${key}" data-i="${i}" aria-label="Remover">✕</button></span>
+    </div>`).join("") + `<button type="button" class="btn ghost sm" data-ladd="${key}">${L.add}</button>`;
+}
+function fillLook(S){
+  look = JSON.parse(JSON.stringify(S));
+  $("sPromo").value = look.promo||""; $("sHeroTitle").value = look.hero_title||""; $("sHeroText").value = look.hero_text||"";
+  $("sHeroBtn").value = look.hero_button||""; $("sFooterText").value = look.footer_text||""; $("sHours").value = look.hours||""; $("sInsta").value = look.instagram||"";
+  Object.keys(LISTS).forEach(renderList);
+}
+$("lookForm").addEventListener("input", e=>{
+  const t = e.target; if(!t.dataset.l) return;
+  const L = LISTS[t.dataset.l], i = +t.dataset.i;
+  if(L.plain) look[t.dataset.l][i] = t.value; else look[t.dataset.l][i][t.dataset.f] = t.value;
+});
+$("lookForm").addEventListener("click", e=>{
+  const add = e.target.closest("[data-ladd]");
+  if(add){ const k=add.dataset.ladd; look[k].push(JSON.parse(JSON.stringify(LISTS[k].blank))); renderList(k); const ins=$(LISTS[k].el).querySelectorAll("input"); ins[ins.length-1]?.focus(); return; }
+  const m = e.target.closest("[data-lm]"); if(!m) return;
+  const k = m.dataset.l, i = +m.dataset.i, a = look[k];
+  if(m.dataset.lm==="up") [a[i-1],a[i]]=[a[i],a[i-1]];
+  if(m.dataset.lm==="down") [a[i+1],a[i]]=[a[i],a[i+1]];
+  if(m.dataset.lm==="del") a.splice(i,1);
+  renderList(k);
+});
+$("lookForm").onsubmit = async e=>{
+  e.preventDefault();
+  const clean = arr => arr.filter(x => typeof x==="string" ? x.trim() : Object.entries(x).some(([k,v])=>k!=="icon" && String(v).trim()));
+  const data = {...look, promo:$("sPromo").value.trim(), hero_title:$("sHeroTitle").value.trim(), hero_text:$("sHeroText").value.trim(),
+    hero_button:$("sHeroBtn").value.trim(), footer_text:$("sFooterText").value.trim(), hours:$("sHours").value.trim(), instagram:$("sInsta").value.trim(),
+    hero_perks:clean(look.hero_perks), perkbar:clean(look.perkbar), product_feats:clean(look.product_feats), payments:clean(look.payments).map(x=>x.trim())};
+  $("lookSave").disabled = true; $("lookMsg").className="msg ok"; $("lookMsg").textContent="Salvando…";
+  try{ await API.saveSettings(data); UDM.setSettings(data); fillLook(UDM.settings); $("lookMsg").textContent = "Alterações salvas ✓ Já estão no site."; UDM.toast("Aparência salva ✓"); }
+  catch(err){ $("lookMsg").className="msg err"; $("lookMsg").textContent = err.message; }
+  $("lookSave").disabled = false;
+};
+$("lookReset").onclick = ()=>{
+  const b = $("lookReset");
+  if(b.dataset.confirm!=="1"){ b.dataset.confirm="1"; b.textContent="Clique de novo para confirmar"; setTimeout(()=>{ b.dataset.confirm=""; b.textContent="Restaurar textos padrão"; },4000); return; }
+  fillLook(API.mergeSettings(API.DEFAULT_SETTINGS)); $("lookMsg").className="msg ok"; $("lookMsg").textContent = "Textos padrão carregados. Clique em Salvar para aplicar.";
+};
+async function loadLook(){ try{ fillLook(await API.getSettings()); }catch(err){ fillLook(UDM.settings); } }
 
 boot().catch(err=>{ $("sub").textContent = "Erro: " + err.message; });
 </script>
