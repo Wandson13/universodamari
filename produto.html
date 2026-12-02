@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Produto · Universo da Mari</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,800&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<main class="wrap">
+  <div class="crumbs" id="crumbs"><a href="index.html">Início</a></div>
+  <div id="pd"><div class="empty">Carregando…</div></div>
+  <section id="relatedBox" hidden>
+    <div class="bar"><h2>Você também vai gostar</h2></div>
+    <div class="grid" id="related"></div>
+  </section>
+</main>
+
+<script src="js/config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="js/api.js"></script>
+<script src="js/common.js"></script>
+<script>
+const {$, esc, brl, pic, picBg, stockOf, catName} = UDM;
+UDM.renderChrome();
+const id = +new URLSearchParams(location.search).get("id");
+let product, chosen = null, qty = 1;
+
+function render(){
+  const p = product, set = API.SIZE_SETS[p.size_type] || API.SIZE_SETS.unico;
+  const vs = p.variants || [];
+  if(vs.length===1 && vs[0].stock>0) chosen = vs[0];
+  document.title = `${p.name} · Universo da Mari`;
+  $("crumbs").innerHTML = `<a href="index.html">Início</a> › <a href="index.html?cat=${esc(p.category)}">${esc(catName(p.category))}</a> › ${esc(p.name)}`;
+  const n = p.price>=60?3:(p.price>=30?2:1);
+  const off = p.old_price ? Math.round((1-p.price/p.old_price)*100) : 0;
+  $("pd").innerHTML = `<div class="pd">
+    <div class="pic" style="background:${picBg(p)}">${pic(p)}</div>
+    <div>
+      <span class="eyebrow">${esc(catName(p.category))}</span>
+      <h1>${esc(p.name)}</h1>
+      <div class="price"><b>${brl(p.price)}</b>${p.old_price?`<s>${brl(p.old_price)}</s> <span class="tag sale" style="position:static">-${off}%</span>`:""}</div>
+      <div class="inst">ou ${n}x de ${brl(p.price/n)} sem juros</div>
+      <p class="desc">${esc(p.description)}</p>
+      <strong>${esc(set.label)}</strong>
+      <div class="sizes" id="sizes">${vs.map(v=>`<button data-v="${v.id}" aria-pressed="${chosen&&chosen.id===v.id}" ${v.stock<=0?"disabled title='Esgotado'":""}>${esc(v.size)}</button>`).join("")}</div>
+      <div class="stockinfo" id="stockinfo"></div>
+      <div class="qtyrow">
+        <div class="qty"><button id="minus" aria-label="Diminuir">−</button><b id="qty">1</b><button id="plus" aria-label="Aumentar">+</button></div>
+        <button class="btn" id="add" style="flex:1">Adicionar à sacola</button>
+      </div>
+      <a class="btn ghost block" id="askWa" target="_blank" rel="noopener">💬 Tirar dúvida pelo WhatsApp</a>
+      <div class="feats"><span>🚚 Frete grátis acima de ${brl(UDM_CONFIG.FRETE_GRATIS)}</span><span>🔁 Troca grátis em até 7 dias</span><span>🔒 Compra segura</span></div>
+    </div></div>`;
+  $("askWa").href = `https://wa.me/${UDM_CONFIG.WHATSAPP}?text=${encodeURIComponent(`Olá! Tenho uma dúvida sobre o produto: ${p.name}`)}`;
+  if(stockOf(p)===0){ $("add").disabled = true; $("add").textContent = "Esgotado"; }
+  updateInfo();
+  $("sizes").onclick = e=>{ const b=e.target.closest("[data-v]"); if(!b||b.disabled) return; chosen = vs.find(v=>v.id===+b.dataset.v); qty=1; [...$("sizes").children].forEach(x=>x.setAttribute("aria-pressed", x===b)); updateInfo(); };
+  $("minus").onclick = ()=>{ if(qty>1){ qty--; updateInfo(); } };
+  $("plus").onclick = ()=>{ if(!chosen || qty<chosen.stock){ qty++; updateInfo(); } else UDM.toast("Quantidade máxima em estoque"); };
+  $("add").onclick = ()=>{
+    if(!chosen){ $("stockinfo").className="stockinfo low"; $("stockinfo").textContent = `Escolha ${set.label.toLowerCase()==="volume"?"o volume":set.label.toLowerCase()==="numeração"?"a numeração":"o tamanho"} para continuar.`; return; }
+    const inCart = (UDM.Cart.get().find(i=>i.variant_id===chosen.id)||{qty:0}).qty;
+    if(inCart+qty > chosen.stock){ UDM.toast(`Só temos ${chosen.stock} em estoque (${inCart} já na sacola)`); return; }
+    UDM.Cart.add(chosen.id, p.id, qty); UDM.toast(`${p.name} adicionado à sacola 💖`); UDM.openCart();
+  };
+}
+function updateInfo(){
+  $("qty").textContent = qty;
+  const el = $("stockinfo");
+  if(!chosen){ el.className="stockinfo"; el.textContent = ""; return; }
+  el.className = "stockinfo" + (chosen.stock<=3 ? " low" : "");
+  el.textContent = chosen.stock<=3 ? `🔥 Últimas ${chosen.stock} unidade${chosen.stock>1?"s":""}!` : `✓ Em estoque`;
+}
+function renderRelated(){
+  const list = UDM.products.filter(p=>p.id!==product.id && p.category===product.category).concat(UDM.products.filter(p=>p.category!==product.category)).slice(0,4);
+  $("related").innerHTML = list.map(p=>`<a class="card" href="produto.html?id=${p.id}"><div class="thumb" style="background:${picBg(p)}">${pic(p)}</div>
+    <div class="info"><small>${esc(catName(p.category))}</small><h3>${esc(p.name)}</h3><div class="price"><b>${brl(p.price)}</b></div></div></a>`).join("");
+  $("relatedBox").hidden = !list.length;
+}
+
+UDM.loadProducts().then(()=>{
+  product = UDM.products.find(p=>p.id===id);
+  if(!product){ $("pd").innerHTML = `<div class="empty">Produto não encontrado. <a href="index.html">Voltar à loja</a></div>`; return; }
+  render(); renderRelated();
+}).catch(err=>{ $("pd").innerHTML = `<div class="empty">Erro ao carregar: ${esc(err.message)}</div>`; });
+</script>
+</body>
+</html>

@@ -1,1 +1,46 @@
-# universodamari
+# Universo da Mari
+
+Loja online de roupas, calçados, lingerie, cuecas, perfumes e acessórios.
+Site estático (GitHub Pages) com banco de dados e login pelo [Supabase](https://supabase.com).
+
+**Site:** https://wandson13.github.io/universodamari/
+
+## Páginas
+
+| Página | O que faz |
+|---|---|
+| `index.html` | Vitrine com categorias, busca e ordenação |
+| `produto.html?id=N` | Página do produto: fotos, tamanhos com estoque, quantidade, sugestões |
+| `checkout.html` | Finalizar pedido (exige login): endereço, forma de pagamento, confirmação e envio pelo WhatsApp |
+| `conta.html` | Área do cliente: entrar, criar conta, recuperar senha, meus pedidos, meus dados |
+| `admin.html` | Administração: painel, produtos (com foto), estoque, pedidos (status) e clientes |
+
+O estoque baixa sozinho quando o cliente confirma o pedido e volta quando o pedido é cancelado no admin.
+
+## Modo demonstração
+
+Enquanto `js/config.js` estiver sem `SUPABASE_URL` e `SUPABASE_ANON_KEY`, o site funciona em **modo demonstração**:
+tudo fica salvo só no navegador de quem está usando. Admin de teste: `admin@demo.com` / `admin123`.
+
+## Ligar ao Supabase (dados reais)
+
+1. Crie uma conta em https://supabase.com e um **New project** (anote a senha do banco).
+2. Vá em **SQL Editor → New query**, cole todo o conteúdo de `supabase/schema.sql` e clique em **Run**.
+3. Em **Authentication → URL Configuration**, coloque em **Site URL**: `https://wandson13.github.io/universodamari/`
+4. Em **Project Settings → API**, copie a **Project URL** e a chave **anon public** e cole em `js/config.js`.
+   Essas duas são públicas por natureza; os dados são protegidos pelas regras de segurança do `schema.sql`.
+   **Nunca** coloque a chave `service_role` no site.
+5. Abra o site, vá em **Entrar → Criar conta** e cadastre o e-mail da administradora.
+6. No **SQL Editor**, rode (trocando o e-mail):
+   ```sql
+   update public.profiles set is_admin = true where email = 'seu-email@exemplo.com';
+   ```
+7. Pronto: entre em `admin.html` com essa conta.
+
+Por padrão o Supabase pede confirmação de e-mail no cadastro. Para desligar:
+**Authentication → Sign In / Providers → Email → Confirm email**.
+
+## Configurações
+
+Em `js/config.js`: número do WhatsApp, valor do frete e valor mínimo para frete grátis.
+Se mudar o frete, mude também a regra no final da função `place_order` em `supabase/schema.sql` e rode de novo no SQL Editor.

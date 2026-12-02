@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Finalizar pedido · Universo da Mari</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,800&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<main class="wrap">
+  <div class="page-title"><h1>Finalizar pedido</h1></div>
+  <div id="box"><div class="empty">Carregando…</div></div>
+</main>
+
+<script src="js/config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="js/api.js"></script>
+<script src="js/common.js"></script>
+<script>
+const {$, esc, brl, pic, picBg} = UDM;
+UDM.renderChrome();
+
+async function boot(){
+  await UDM.loadProducts();
+  const user = await API.getUser();
+  if(!user){ location.href = "conta.html?next=checkout.html"; return; }
+  const lines = UDM.cartLines();
+  if(!lines.length){ $("box").innerHTML = `<div class="empty">Sua sacola está vazia.<br><a class="btn" style="margin-top:14px" href="index.html">Ir às compras</a></div>`; return; }
+  const {sub, frete, total} = UDM.cartTotals();
+  $("box").innerHTML = `<div class="cols">
+    <form class="panel" id="form">
+      <h3 style="margin-top:0">Entrega</h3>
+      <div class="fgrid">
+        <label class="f">Nome completo<input id="name" required value="${esc(user.name||"")}"></label>
+        <label class="f">Celular / WhatsApp<input id="phone" required inputmode="tel" value="${esc(user.phone||"")}" placeholder="(00) 00000-0000"></label>
+        <label class="f">CEP<input id="cep" required inputmode="numeric" value="${esc(user.cep||"")}" placeholder="00000-000"></label>
+      </div>
+      <div class="fgrid" style="margin-top:12px">
+        <label class="f" style="grid-column:1/-1">Endereço (rua, número, complemento, bairro)<input id="address" required value="${esc(user.address||"")}"></label>
+        <label class="f">Cidade<input id="city" required value="${esc(user.city||"")}"></label>
+        <label class="f">Estado (UF)<input id="state" required maxlength="2" style="text-transform:uppercase" value="${esc(user.state||"")}"></label>
+      </div>
+      <h3>Pagamento</h3>
+      <div class="fgrid">
+        <label class="f">Forma de pagamento
+          <select id="payment"><option>Pix</option><option>Cartão de crédito (até 6x)</option><option>Boleto</option><option>Dinheiro na entrega</option></select></label>
+      </div>
+      <p class="muted" style="font-size:.88rem">Depois de confirmar, você fala com a gente pelo WhatsApp para combinar o pagamento e a entrega.</p>
+      <label class="f">Observações (opcional)<textarea id="notes" placeholder="Ex.: presente, horário para entrega…"></textarea></label>
+      <div class="msg" id="msg"></div>
+      <button class="btn green block" id="confirm" style="margin-top:8px">Confirmar pedido · ${brl(total)}</button>
+    </form>
+    <aside class="panel">
+      <h3 style="margin-top:0">Resumo</h3>
+      ${lines.map(({qty,v,p})=>`<div class="it" style="grid-template-columns:52px 1fr auto"><div class="mini" style="width:52px;height:52px;background:${picBg(p)}">${pic(p)}</div>
+        <div><h4>${esc(p.name)}</h4><small>${esc(v.size)} · ${qty}x</small></div><b>${brl(p.price*qty)}</b></div>`).join("")}
+      <div class="df" style="padding:14px 0 0;border:0">
+        <div class="row"><span>Subtotal</span><span>${brl(sub)}</span></div>
+        <div class="row"><span>Frete</span><span>${frete===0?"Grátis 🎉":brl(frete)}</span></div>
+        <div class="row total"><span>Total</span><span>${brl(total)}</span></div>
+      </div>
+    </aside></div>`;
+
+  $("form").onsubmit = async e=>{
+    e.preventDefault();
+    const info = {name:$("name").value.trim(), phone:$("phone").value.trim(), cep:$("cep").value.trim(), address:$("address").value.trim(),
+      city:$("city").value.trim(), state:$("state").value.trim().toUpperCase(), payment:$("payment").value, notes:$("notes").value.trim()};
+    $("confirm").disabled = true; $("msg").className="msg ok"; $("msg").textContent = "Enviando pedido…";
+    try{
+      API.updateProfile(info).catch(()=>{});
+      const order = await API.placeOrder(UDM.Cart.get().map(i=>({variant_id:i.variant_id, qty:i.qty})), info);
+      const text = `Olá, Universo da Mari! Acabei de fazer o pedido #${order.id} 💖\n\n` +
+        UDM.cartLines().map(({qty,v,p})=>`• ${qty}x ${p.name} (${v.size}) — ${brl(p.price*qty)}`).join("\n") +
+        `\n\nFrete: ${order.shipping>0?brl(order.shipping):"Grátis"}\nTotal: ${brl(order.total)}\nPagamento: ${info.payment}\n\n` +
+        `Entrega: ${info.name}\n${info.address} — ${info.city}/${info.state} — CEP ${info.cep}\nTel: ${info.phone}` + (info.notes?`\nObs.: ${info.notes}`:"");
+      UDM.Cart.clear();
+      $("box").innerHTML = `<div class="panel success">
+        <div class="big">🎉</div><h2>Pedido #${order.id} recebido!</h2>
+        <p class="muted">Total ${brl(order.total)}. Agora é só mandar a mensagem no WhatsApp para combinarmos o pagamento e o envio.</p>
+        <a class="btn green" target="_blank" rel="noopener" href="https://wa.me/${UDM_CONFIG.WHATSAPP}?text=${encodeURIComponent(text)}">Enviar pedido pelo WhatsApp</a>
+        <p><a href="conta.html">Acompanhar meus pedidos</a></p></div>`;
+    }catch(err){
+      $("confirm").disabled = false; $("msg").className="msg err"; $("msg").textContent = err.message;
+      UDM.loadProducts().catch(()=>{});
+    }
+  };
+}
+boot().catch(err=>{ $("box").innerHTML = `<div class="empty">Erro: ${esc(err.message)}</div>`; });
+</script>
+</body>
+</html>

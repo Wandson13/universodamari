@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Minha conta · Universo da Mari</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,800&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<main class="wrap">
+  <div class="page-title"><h1 id="hello">Minha conta</h1><p class="muted" id="sub"></p></div>
+
+  <!-- Deslogado -->
+  <section id="authBox" class="auth" hidden>
+    <div class="tabs" role="tablist">
+      <button role="tab" data-t="login" aria-selected="true">Entrar</button>
+      <button role="tab" data-t="signup" aria-selected="false">Criar conta</button>
+    </div>
+    <form class="panel" id="loginForm">
+      <div style="display:grid;gap:12px">
+        <label class="f">E-mail<input id="lEmail" type="email" required autocomplete="email"></label>
+        <label class="f">Senha<input id="lPass" type="password" required autocomplete="current-password"></label>
+        <button class="btn block">Entrar</button>
+        <button type="button" class="rm" id="forgot" style="justify-self:start">Esqueci minha senha</button>
+        <div class="msg" id="lMsg"></div>
+      </div>
+    </form>
+    <form class="panel" id="signupForm" hidden>
+      <div style="display:grid;gap:12px">
+        <label class="f">Nome completo<input id="sName" required autocomplete="name"></label>
+        <label class="f">E-mail<input id="sEmail" type="email" required autocomplete="email"></label>
+        <label class="f">Senha (mínimo 6 caracteres)<input id="sPass" type="password" minlength="6" required autocomplete="new-password"></label>
+        <button class="btn block">Criar minha conta</button>
+        <div class="msg" id="sMsg"></div>
+      </div>
+    </form>
+  </section>
+
+  <!-- Logado -->
+  <section id="accBox" hidden>
+    <div class="tabs" role="tablist">
+      <button role="tab" data-p="orders" aria-selected="true">Meus pedidos</button>
+      <button role="tab" data-p="data" aria-selected="false">Meus dados</button>
+      <button id="adminLink" hidden onclick="location.href='admin.html'">⚙️ Painel admin</button>
+      <button id="logout">Sair</button>
+    </div>
+    <div id="pOrders"><div class="empty">Carregando…</div></div>
+    <form class="panel" id="pData" hidden style="margin-bottom:30px">
+      <h3 style="margin-top:0">Dados de entrega</h3>
+      <div class="fgrid">
+        <label class="f">Nome completo<input id="dName" required></label>
+        <label class="f">Celular / WhatsApp<input id="dPhone" inputmode="tel" placeholder="(00) 00000-0000"></label>
+        <label class="f">CEP<input id="dCep" inputmode="numeric" placeholder="00000-000"></label>
+      </div>
+      <div class="fgrid" style="margin-top:12px">
+        <label class="f" style="grid-column:1/-1">Endereço (rua, número, complemento, bairro)<input id="dAddress"></label>
+        <label class="f">Cidade<input id="dCity"></label>
+        <label class="f">Estado (UF)<input id="dState" maxlength="2" style="text-transform:uppercase"></label>
+      </div>
+      <p class="muted" style="font-size:.88rem">E-mail: <b id="dEmail"></b></p>
+      <button class="btn">Salvar dados</button>
+      <div class="msg" id="dMsg"></div>
+    </form>
+  </section>
+</main>
+
+<script src="js/config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="js/api.js"></script>
+<script src="js/common.js"></script>
+<script>
+const {$, esc, brl, fmtDate} = UDM;
+UDM.renderChrome();
+UDM.loadProducts().catch(()=>{});
+const next = new URLSearchParams(location.search).get("next");
+const STATUS = Object.fromEntries(API.STATUSES.map(s=>[s.id,s.label]));
+const msg = (id, t, ok) => { $(id).className = "msg " + (ok?"ok":"err"); $(id).textContent = t; };
+
+// Abas de login
+document.querySelectorAll("[data-t]").forEach(b=>b.onclick=()=>{
+  document.querySelectorAll("[data-t]").forEach(x=>x.setAttribute("aria-selected", x===b));
+  $("loginForm").hidden = b.dataset.t!=="login"; $("signupForm").hidden = b.dataset.t!=="signup";
+});
+$("loginForm").onsubmit = async e=>{
+  e.preventDefault(); msg("lMsg","Entrando…",true);
+  try{ await API.signIn($("lEmail").value, $("lPass").value); afterLogin(); }catch(err){ msg("lMsg", err.message); }
+};
+$("signupForm").onsubmit = async e=>{
+  e.preventDefault(); msg("sMsg","Criando conta…",true);
+  try{
+    const r = await API.signUp($("sEmail").value.trim(), $("sPass").value, $("sName").value.trim());
+    if(r.needsConfirm){ msg("sMsg","Conta criada! Enviamos um link de confirmação para o seu e-mail. Depois de confirmar, entre aqui.",true); return; }
+    afterLogin();
+  }catch(err){ msg("sMsg", err.message); }
+};
+$("forgot").onclick = async ()=>{
+  const email = $("lEmail").value.trim();
+  if(!email){ msg("lMsg","Digite seu e-mail acima e clique de novo em “Esqueci minha senha”."); return; }
+  try{ await API.resetPassword(email); msg("lMsg","Enviamos um link para redefinir sua senha.",true); }catch(err){ msg("lMsg", err.message); }
+};
+function afterLogin(){ if(next) location.href = next; else boot(); }
+
+// Abas da conta
+document.querySelectorAll("[data-p]").forEach(b=>b.onclick=()=>{
+  document.querySelectorAll("[data-p]").forEach(x=>x.setAttribute("aria-selected", x===b));
+  $("pOrders").hidden = b.dataset.p!=="orders"; $("pData").hidden = b.dataset.p!=="data";
+});
+$("logout").onclick = async ()=>{ await API.signOut(); location.href = "index.html"; };
+$("pData").onsubmit = async e=>{
+  e.preventDefault();
+  try{
+    await API.updateProfile({name:$("dName").value.trim(), phone:$("dPhone").value.trim(), cep:$("dCep").value.trim(),
+      address:$("dAddress").value.trim(), city:$("dCity").value.trim(), state:$("dState").value.trim().toUpperCase()});
+    msg("dMsg","Dados salvos ✓",true);
+  }catch(err){ msg("dMsg", err.message); }
+};
+
+async function boot(){
+  const u = await API.getUser();
+  $("authBox").hidden = !!u; $("accBox").hidden = !u;
+  if(!u){
+    $("hello").textContent = "Entre na sua conta";
+    $("sub").textContent = next ? "Para finalizar o pedido, entre ou crie sua conta — é rapidinho." : "Acompanhe seus pedidos e guarde seus dados de entrega.";
+    return;
+  }
+  $("hello").textContent = `Olá, ${(u.name||"cliente").split(" ")[0]}! 💖`;
+  $("sub").textContent = "Aqui você acompanha seus pedidos e atualiza seus dados.";
+  $("accountLbl").textContent = (u.name||u.email).split(" ")[0];
+  $("adminLink").hidden = !u.is_admin;
+  $("dName").value=u.name||""; $("dPhone").value=u.phone||""; $("dCep").value=u.cep||"";
+  $("dAddress").value=u.address||""; $("dCity").value=u.city||""; $("dState").value=u.state||""; $("dEmail").textContent=u.email;
+
+  const orders = await API.myOrders();
+  $("pOrders").innerHTML = orders.length ? orders.map(o=>`
+    <div class="order">
+      <div class="oh"><b>Pedido #${o.id}</b><span class="status ${esc(o.status)}">${esc(STATUS[o.status]||o.status)}</span></div>
+      <div class="muted" style="font-size:.88rem">${fmtDate(o.created_at)} · ${esc(o.payment||"")}</div>
+      <ul style="margin:8px 0;padding-left:18px">${(o.items||[]).map(i=>`<li>${i.qty}x ${esc(i.name)} (${esc(i.size)}) — ${brl(i.price*i.qty)}</li>`).join("")}</ul>
+      <div class="row"><span class="muted">Frete ${o.shipping>0?brl(o.shipping):"grátis"}</span><b>Total ${brl(o.total)}</b></div>
+    </div>`).join("") : `<div class="empty">Você ainda não fez nenhum pedido.<br><a class="btn" style="margin-top:14px" href="index.html">Ir às compras</a></div>`;
+}
+boot().catch(err=>{ $("hello").textContent="Erro"; $("sub").textContent=err.message; });
+</script>
+</body>
+</html>
