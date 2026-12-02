@@ -122,12 +122,41 @@ textarea{min-height:90px;resize:vertical}
 .qty button{width:32px;height:32px;border-radius:9px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
 .feats{display:grid;gap:8px;margin-top:20px;font-size:.92rem;color:var(--muted)}
 
-/* Footer */
-footer.site{background:var(--plum);color:#d9c8ea;padding:34px 0;font-size:.92rem;margin-top:30px}
-footer.site .wrap{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:24px}
-footer.site h4{color:#fff;margin:0 0 8px;font-family:Fraunces,Georgia,serif}
-footer.site p{margin:4px 0}
-footer.site a{color:#d9c8ea}
+/* Faixa de vantagens + rodapé */
+.perkbar{background:var(--card);border-top:1px solid var(--line);margin-top:40px}
+.perkbar .wrap{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;padding-top:22px;padding-bottom:22px}
+.perkbar .wrap>div{display:flex;gap:12px;align-items:center;min-width:0}
+.perkbar .pi{width:46px;height:46px;flex:0 0 auto;border-radius:14px;background:var(--soft);display:grid;place-items:center;font-size:1.3rem}
+.perkbar b{display:block;font-size:.95rem}
+.perkbar small{color:var(--muted);font-size:.82rem}
+footer.site{position:relative;overflow:hidden;background:radial-gradient(900px 300px at 85% 0,#4a1f70 0,transparent 65%),var(--plum);color:#d9c8ea;font-size:.93rem}
+footer.site::before{content:"";position:absolute;left:0;right:0;top:0;height:4px;background:linear-gradient(90deg,var(--pink),var(--gold),var(--pink))}
+.fstars{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.fgrid-foot{position:relative;display:grid;grid-template-columns:1.5fr 1fr 1fr 1fr;gap:32px;padding-top:44px;padding-bottom:34px}
+.fbrand .logo{margin-bottom:12px}
+.fbrand p{margin:0 0 18px;max-width:320px;line-height:1.6;color:#d9c8ea}
+.wa-btn{display:inline-flex;align-items:center;gap:12px;background:#1faa59;color:#fff;text-decoration:none;border-radius:16px;padding:10px 16px 10px 12px;font-weight:800;transition:transform .15s,background .15s}
+.wa-btn:hover{background:#178a48;transform:translateY(-2px)}
+.wa-btn small{display:block;font-weight:600;font-size:.72rem;opacity:.85;line-height:1.1}
+.fcol{display:flex;flex-direction:column;gap:9px;min-width:0}
+.fcol h4{color:#fff;margin:0 0 4px;font-family:Fraunces,Georgia,serif;font-size:1.05rem}
+.fcol a{color:#d9c8ea;text-decoration:none;width:fit-content;transition:color .15s,transform .15s}
+.fcol a:hover{color:var(--pink);transform:translateX(3px)}
+.fcol .admin-link{margin-top:6px;color:var(--gold);font-weight:800}
+.paychips{display:flex;flex-wrap:wrap;gap:6px}
+.paychips span{border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.07);border-radius:999px;padding:4px 12px;font-size:.8rem;font-weight:700;color:#fff}
+.fbottom{position:relative;border-top:1px solid rgba(255,255,255,.12);font-size:.82rem;color:#b9a6cc}
+.fbottom .wrap{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;padding-top:16px;padding-bottom:16px}
+@media (max-width:900px){
+  .perkbar .wrap{grid-template-columns:repeat(2,1fr)}
+  .fgrid-foot{grid-template-columns:1fr 1fr}
+  .fbrand{grid-column:1/-1}
+}
+@media (max-width:480px){
+  .perkbar .wrap{grid-template-columns:1fr 1fr;gap:12px}
+  .perkbar .pi{width:38px;height:38px;font-size:1.1rem}
+  .fbottom .wrap{justify-content:center;text-align:center}
+}
 
 /* Sacola */
 .overlay{position:fixed;inset:0;background:rgba(15,5,25,.55);z-index:40;display:none}

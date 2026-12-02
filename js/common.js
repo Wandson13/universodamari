@@ -64,12 +64,48 @@ function renderChrome({search=false}={}){
 
   const foot = document.createElement("div");
   foot.innerHTML = `
-  <footer class="site"><div class="wrap">
-    <div><h4>Universo da Mari</h4><p>Moda e beleza para todos os estilos.</p></div>
-    <div><h4>Atendimento</h4><p>WhatsApp: <a href="https://wa.me/${esc(C.WHATSAPP)}" target="_blank" rel="noopener">${esc(C.WHATSAPP_LABEL)}</a></p><p>Seg a sáb, 9h às 19h</p></div>
-    <div><h4>Minha conta</h4><p><a href="conta.html">Meus pedidos</a></p><p><a href="conta.html">Meus dados</a></p></div>
-    <div><h4>Pagamento</h4><p>Pix · Cartão até 6x · Boleto</p><p><a href="admin.html">Área administrativa</a></p></div>
-  </div></footer>
+  <section class="perkbar"><div class="wrap">
+    <div><span class="pi">🚚</span><div><b>Frete grátis</b><small>acima de ${brl(C.FRETE_GRATIS)}</small></div></div>
+    <div><span class="pi">💳</span><div><b>Até 6x sem juros</b><small>no cartão de crédito</small></div></div>
+    <div><span class="pi">🔁</span><div><b>Troca grátis</b><small>em até 7 dias</small></div></div>
+    <div><span class="pi">🔒</span><div><b>Compra segura</b><small>seus dados protegidos</small></div></div>
+  </div></section>
+  <footer class="site">
+    <svg class="fstars" aria-hidden="true">${Array.from({length:40},()=>`<circle cx="${(Math.random()*100).toFixed(1)}%" cy="${(Math.random()*100).toFixed(1)}%" r="${(Math.random()*1.2+.3).toFixed(2)}" fill="#fff" opacity="${(.15+Math.random()*.4).toFixed(2)}"/>`).join("")}</svg>
+    <div class="wrap fgrid-foot">
+      <div class="fbrand">
+        <a class="logo" href="index.html">
+          <svg width="38" height="38" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="11" fill="#ff4f9a"/><ellipse cx="20" cy="20" rx="19" ry="6" fill="none" stroke="#ffc94d" stroke-width="2.4" transform="rotate(-20 20 20)"/><circle cx="32" cy="8" r="2" fill="#fff"/></svg>
+          <span>Universo da <em>Mari</em></span></a>
+        <p>Roupas, calçados, lingerie, perfumes e acessórios escolhidos com carinho — tudo num só universo. 💖</p>
+        <a class="wa-btn" href="https://wa.me/${esc(C.WHATSAPP)}" target="_blank" rel="noopener">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.3-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.8 3.2.6.5-.1 1.5-.6 1.7-1.2s.2-1.1.2-1.2-.2-.2-.5-.3z"/></svg>
+          <span><small>Fale com a gente</small>${esc(C.WHATSAPP_LABEL)}</span></a>
+      </div>
+      <nav class="fcol" aria-label="Categorias">
+        <h4>Loja</h4>
+        ${API.CATEGORIES.map(c=>`<a href="index.html?cat=${c.id}">${esc(c.name)}</a>`).join("")}
+      </nav>
+      <nav class="fcol" aria-label="Minha conta">
+        <h4>Minha conta</h4>
+        <a href="conta.html">Entrar ou cadastrar</a>
+        <a href="conta.html">Meus pedidos</a>
+        <a href="conta.html">Meus dados</a>
+        <a href="#" id="footCart">Minha sacola</a>
+        <a href="admin.html" id="footAdmin" class="admin-link" hidden>⚙️ Painel administrativo</a>
+      </nav>
+      <div class="fcol">
+        <h4>Atendimento</h4>
+        <span>Segunda a sábado<br>das 9h às 19h</span>
+        <h4 style="margin-top:18px">Formas de pagamento</h4>
+        <div class="paychips"><span>Pix</span><span>Cartão</span><span>Boleto</span></div>
+      </div>
+    </div>
+    <div class="fbottom"><div class="wrap">
+      <span>© ${new Date().getFullYear()} Universo da Mari · Todos os direitos reservados</span>
+      <span>Feito com 💖 para você</span>
+    </div></div>
+  </footer>
   <div class="overlay" id="overlay"></div>
   <aside class="drawer" id="drawer" aria-label="Sacola de compras">
     <div class="dh"><h3>Sua sacola</h3><button class="x" id="closeCart" aria-label="Fechar">×</button></div>
@@ -99,7 +135,12 @@ function renderChrome({search=false}={}){
     Cart.set(cart); renderCart();
   });
 
-  API.getUser().then(u=>{ if(u){ $("accountLbl").textContent = (u.name||u.email).split(" ")[0]; } }).catch(()=>{});
+  $("footCart").onclick = e=>{ e.preventDefault(); openCart(); };
+  API.getUser().then(u=>{
+    if(!u) return;
+    $("accountLbl").textContent = (u.name||u.email).split(" ")[0];
+    if(u.is_admin) $("footAdmin").hidden = false;   // painel só aparece para administradores
+  }).catch(()=>{});
 }
 function openCart(){ renderCart(); $("drawer").classList.add("on"); $("overlay").classList.add("on"); }
 function closeOverlays(){ document.querySelectorAll(".drawer.on,.modal.on,.overlay.on").forEach(e=>e.classList.remove("on")); }
