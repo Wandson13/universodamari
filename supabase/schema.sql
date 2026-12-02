@@ -166,6 +166,14 @@ drop trigger if exists orders_status_stock on public.orders;
 create trigger orders_status_stock after update of status on public.orders
   for each row execute function public.order_status_stock();
 
+-- ---------- Permissões de acesso (projetos novos do Supabase não liberam sozinhos) ----------
+grant usage on schema public to anon, authenticated;
+grant select on public.products, public.product_variants to anon, authenticated;
+grant insert, update, delete on public.products, public.product_variants to authenticated;
+grant select on public.profiles, public.orders, public.order_items to authenticated;
+grant usage, select on all sequences in schema public to authenticated;
+grant execute on function public.is_admin() to anon, authenticated;
+
 -- ---------- Segurança (RLS) ----------
 alter table public.products         enable row level security;
 alter table public.product_variants enable row level security;

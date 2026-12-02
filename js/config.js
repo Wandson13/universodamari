@@ -4,8 +4,8 @@
 // quem protege os dados são as regras de segurança (RLS) do arquivo supabase/schema.sql.
 // Enquanto estiverem vazias, o site roda em MODO DEMONSTRAÇÃO (dados só no navegador).
 window.UDM_CONFIG = {
-  SUPABASE_URL: "",
-  SUPABASE_ANON_KEY: "",
+  SUPABASE_URL: "https://opvkvnlsbvuzazotkajw.supabase.co",
+  SUPABASE_ANON_KEY: "sb_publishable_0dFYVUuIDgJG4N92_YaPwA_3ebu1-jH",
   WHATSAPP: "5599991930708",          // 55 + DDD + número
   WHATSAPP_LABEL: "(99) 99193-0708",
   FRETE: 19.9,                        // valor do frete
