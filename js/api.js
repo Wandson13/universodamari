@@ -135,14 +135,14 @@ function supabaseApi(){
       return {id:session.user.id, email:session.user.email, ...profile};
     },
     async signUp(email, password, fields={}){
-      const back = location.origin + location.pathname.replace(/[^/]*$/,"") + "conta.html";
+      const back = location.origin + location.pathname.replace(/[^/]*$/,"") + "conta";
       const d = ok(await sb.auth.signUp({email, password, options:{data:pick(fields, ["name","first_name","last_name","cpf","gender","phone","cep","street","number","complement","neighborhood","address","city","state"]), emailRedirectTo: back}}));
       return {needsConfirm: !d.session};
     },
     async signIn(email, password){ ok(await sb.auth.signInWithPassword({email, password})); },
     async signOut(){ await sb.auth.signOut(); },
     async resetPassword(email){
-      ok(await sb.auth.resetPasswordForEmail(email, {redirectTo: location.origin + location.pathname.replace(/[^/]*$/,"") + "conta.html"}));
+      ok(await sb.auth.resetPasswordForEmail(email, {redirectTo: location.origin + location.pathname.replace(/[^/]*$/,"") + "conta"}));
     },
     async updateProfile(fields){
       const {data:{session}} = await sb.auth.getSession();

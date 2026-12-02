@@ -82,7 +82,7 @@ function renderGrid(){
     const out = stockOf(p)===0;
     const tag = p.old_price ? `<span class="tag sale">-${Math.round((1-p.price/p.old_price)*100)}%</span>` : (p.tag?`<span class="tag">${esc(p.tag)}</span>`:"");
     const n = p.price>=60?3:2;
-    return `<a class="card" href="produto.html?id=${p.id}">
+    return `<a class="card" href="produto?id=${p.id}">
       <div class="thumb" style="background:${picBg(p)}${out?";opacity:.6":""}">${tag}${out?`<span class="tag out">Esgotado</span>`:""}${pic(p)}</div>
       <div class="info">
         <small>${esc(catName(p.category))}</small>

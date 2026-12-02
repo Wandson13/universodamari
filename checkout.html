@@ -25,9 +25,9 @@ UDM.renderChrome();
 async function boot(){
   await UDM.loadProducts();
   const user = await API.getUser();
-  if(!user){ location.href = "conta.html?next=checkout.html"; return; }
+  if(!user){ location.href = "conta?next=checkout"; return; }
   const lines = UDM.cartLines();
-  if(!lines.length){ $("box").innerHTML = `<div class="empty">Sua sacola está vazia.<br><a class="btn" style="margin-top:14px" href="index.html">Ir às compras</a></div>`; return; }
+  if(!lines.length){ $("box").innerHTML = `<div class="empty">Sua sacola está vazia.<br><a class="btn" style="margin-top:14px" href="./">Ir às compras</a></div>`; return; }
   const {sub, frete, total} = UDM.cartTotals();
   $("box").innerHTML = `<div class="cols">
     <form class="panel" id="form">
@@ -76,7 +76,7 @@ async function boot(){
         <div class="big">🎉</div><h2>Pedido #${order.id} recebido!</h2>
         <p class="muted">Total ${brl(order.total)}. Agora é só mandar a mensagem no WhatsApp para combinarmos o pagamento e o envio.</p>
         <a class="btn green" target="_blank" rel="noopener" href="https://wa.me/${UDM_CONFIG.WHATSAPP}?text=${encodeURIComponent(text)}">Enviar pedido pelo WhatsApp</a>
-        <p><a href="conta.html">Acompanhar meus pedidos</a></p></div>`;
+        <p><a href="conta">Acompanhar meus pedidos</a></p></div>`;
     }catch(err){
       $("confirm").disabled = false; $("msg").className="msg err"; $("msg").textContent = err.message;
       UDM.loadProducts().catch(()=>{});

@@ -53,14 +53,14 @@ function renderChrome({search=false}={}){
   ${API.mode==="demo" ? `<div class="demo-bar">Modo demonstração — os dados ficam salvos só neste navegador. Admin de teste: admin@demo.com / admin123</div>` : ""}
   <div class="promo" id="promo"></div>
   <header class="site"><div class="wrap top">
-    <a class="logo" href="index.html">
+    <a class="logo" href="./">
       <svg width="34" height="34" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="11" fill="#ff4f9a"/><ellipse cx="20" cy="20" rx="19" ry="6" fill="none" stroke="#ffc94d" stroke-width="2.4" transform="rotate(-20 20 20)"/><circle cx="32" cy="8" r="2" fill="#fff"/></svg>
       <span>Universo da <em>Mari</em></span>
     </a>
     ${search ? `<label class="search">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
       <input id="q" type="search" placeholder="Buscar vestidos, tênis, perfumes…" aria-label="Buscar produtos"></label>` : `<div style="flex:1"></div>`}
-    <a class="hbtn" href="conta.html" id="accountBtn" aria-label="Minha conta">
+    <a class="hbtn" href="conta" id="accountBtn" aria-label="Minha conta">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></svg>
       <span class="lbl" id="accountLbl">Entrar</span></a>
     <button class="hbtn cart" id="openCart" aria-label="Abrir sacola">
@@ -76,7 +76,7 @@ function renderChrome({search=false}={}){
     <svg class="fstars" aria-hidden="true">${Array.from({length:40},()=>`<circle cx="${(Math.random()*100).toFixed(1)}%" cy="${(Math.random()*100).toFixed(1)}%" r="${(Math.random()*1.2+.3).toFixed(2)}" fill="#fff" opacity="${(.15+Math.random()*.4).toFixed(2)}"/>`).join("")}</svg>
     <div class="wrap fgrid-foot">
       <div class="fbrand">
-        <a class="logo" href="index.html">
+        <a class="logo" href="./">
           <svg width="38" height="38" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="11" fill="#ff4f9a"/><ellipse cx="20" cy="20" rx="19" ry="6" fill="none" stroke="#ffc94d" stroke-width="2.4" transform="rotate(-20 20 20)"/><circle cx="32" cy="8" r="2" fill="#fff"/></svg>
           <span>Universo da <em>Mari</em></span></a>
         <p id="fText"></p>
@@ -87,15 +87,15 @@ function renderChrome({search=false}={}){
       </div>
       <nav class="fcol" aria-label="Categorias">
         <h4>Loja</h4>
-        ${API.CATEGORIES.map(c=>`<a href="index.html?cat=${c.id}">${esc(c.name)}</a>`).join("")}
+        ${API.CATEGORIES.map(c=>`<a href="./?cat=${c.id}">${esc(c.name)}</a>`).join("")}
       </nav>
       <nav class="fcol" aria-label="Minha conta">
         <h4>Minha conta</h4>
-        <a href="conta.html">Entrar ou cadastrar</a>
-        <a href="conta.html">Meus pedidos</a>
-        <a href="conta.html">Meus dados</a>
+        <a href="conta">Entrar ou cadastrar</a>
+        <a href="conta">Meus pedidos</a>
+        <a href="conta">Meus dados</a>
         <a href="#" id="footCart">Minha sacola</a>
-        <a href="admin.html" id="footAdmin" class="admin-link" hidden>⚙️ Painel administrativo</a>
+        <a href="admin" id="footAdmin" class="admin-link" hidden>⚙️ Painel administrativo</a>
       </nav>
       <div class="fcol">
         <h4>Atendimento</h4>
@@ -119,7 +119,7 @@ function renderChrome({search=false}={}){
       <div class="row"><span>Subtotal</span><span id="cSub">R$ 0,00</span></div>
       <div class="row"><span>Frete</span><span id="cFrete">—</span></div>
       <div class="row total"><span>Total</span><span id="cTotal">R$ 0,00</span></div>
-      <a class="btn green block" id="goCheckout" href="checkout.html">Finalizar pedido</a>
+      <a class="btn green block" id="goCheckout" href="checkout">Finalizar pedido</a>
     </div>
   </aside>
   <div class="toast" id="toast" role="status"></div>`;
@@ -205,7 +205,7 @@ function renderCart(){
   if(PRODUCTS.length && valid.length!==Cart.get().length) Cart.set(valid);
   const lines = cartLines(), {sub, frete, total} = cartTotals();
   $("cartItems").innerHTML = lines.length ? lines.map(({k,qty,v,p})=>`
-    <div class="it"><a class="mini" href="produto.html?id=${p.id}" style="background:${picBg(p,v.image_url)}">${pic(p,v.image_url)}</a>
+    <div class="it"><a class="mini" href="produto?id=${p.id}" style="background:${picBg(p,v.image_url)}">${pic(p,v.image_url)}</a>
       <div><h4>${esc(p.name)}</h4><small>${esc(vLabel(v))} · ${brl(p.price)}</small>
       <div class="qty"><button data-act="dec" data-k="${k}" aria-label="Diminuir">−</button><b>${qty}</b><button data-act="inc" data-k="${k}" aria-label="Aumentar">+</button></div>
       ${qty>v.stock?`<small class="low-stock">Só restam ${v.stock}</small>`:""}</div>

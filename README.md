@@ -10,10 +10,10 @@ Site estático (GitHub Pages) com banco de dados e login pelo [Supabase](https:/
 | Página | O que faz |
 |---|---|
 | `index.html` | Vitrine com categorias, busca e ordenação |
-| `produto.html?id=N` | Página do produto: fotos, tamanhos com estoque, quantidade, sugestões |
-| `checkout.html` | Finalizar pedido (exige login): endereço, forma de pagamento, confirmação e envio pelo WhatsApp |
-| `conta.html` | Área do cliente: entrar, criar conta, recuperar senha, meus pedidos, meus dados |
-| `admin.html` | Administração: painel, produtos (com foto), estoque, pedidos (status) e clientes |
+| `produto?id=N` | Página do produto: fotos, tamanhos com estoque, quantidade, sugestões |
+| `checkout` | Finalizar pedido (exige login): endereço, forma de pagamento, confirmação e envio pelo WhatsApp |
+| `conta` | Área do cliente: entrar, criar conta, recuperar senha, meus pedidos, meus dados |
+| `admin` | Administração: painel, produtos (com foto), estoque, pedidos (status) e clientes |
 
 O estoque baixa sozinho quando o cliente confirma o pedido e volta quando o pedido é cancelado no admin.
 
@@ -35,7 +35,7 @@ tudo fica salvo só no navegador de quem está usando. Admin de teste: `admin@de
    ```sql
    update public.profiles set is_admin = true where email = 'seu-email@exemplo.com';
    ```
-7. Pronto: entre em `admin.html` com essa conta.
+7. Pronto: entre em `admin` com essa conta.
 
 Por padrão o Supabase pede confirmação de e-mail no cadastro. Para desligar:
 **Authentication → Sign In / Providers → Email → Confirm email**.

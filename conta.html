@@ -50,7 +50,7 @@
     <div class="tabs" role="tablist">
       <button role="tab" data-p="orders" aria-selected="true">Meus pedidos</button>
       <button role="tab" data-p="data" aria-selected="false">Meus dados</button>
-      <button id="adminLink" hidden onclick="location.href='admin.html'">⚙️ Painel admin</button>
+      <button id="adminLink" hidden onclick="location.href='admin'">⚙️ Painel admin</button>
       <button id="logout">Sair</button>
     </div>
     <div id="pOrders"><div class="empty">Carregando…</div></div>
@@ -113,7 +113,7 @@ document.querySelectorAll("[data-p]").forEach(b=>b.onclick=()=>{
   document.querySelectorAll("[data-p]").forEach(x=>x.setAttribute("aria-selected", x===b));
   $("pOrders").hidden = b.dataset.p!=="orders"; $("pData").hidden = b.dataset.p!=="data";
 });
-$("logout").onclick = async ()=>{ await API.signOut(); location.href = "index.html"; };
+$("logout").onclick = async ()=>{ await API.signOut(); location.href = "./"; };
 $("pData").onsubmit = async e=>{
   e.preventDefault();
   let f; try{ f = UDM.PF.read($("pData")); }catch(err){ msg("dMsg", err.message); return; }
@@ -142,7 +142,7 @@ async function boot(){
       <div class="muted" style="font-size:.88rem">${fmtDate(o.created_at)} · ${esc(o.payment||"")}</div>
       <ul style="margin:8px 0;padding-left:18px">${(o.items||[]).map(i=>`<li>${i.qty}x ${esc(i.name)} (${esc(i.size)}) — ${brl(i.price*i.qty)}</li>`).join("")}</ul>
       <div class="row"><span class="muted">Frete ${o.shipping>0?brl(o.shipping):"grátis"}</span><b>Total ${brl(o.total)}</b></div>
-    </div>`).join("") : `<div class="empty">Você ainda não fez nenhum pedido.<br><a class="btn" style="margin-top:14px" href="index.html">Ir às compras</a></div>`;
+    </div>`).join("") : `<div class="empty">Você ainda não fez nenhum pedido.<br><a class="btn" style="margin-top:14px" href="./">Ir às compras</a></div>`;
 }
 boot().catch(err=>{ $("hello").textContent="Erro"; $("sub").textContent=err.message; });
 </script>
