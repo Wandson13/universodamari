@@ -102,7 +102,8 @@ function supabaseApi(){
       return {id:session.user.id, email:session.user.email, ...profile};
     },
     async signUp(email, password, name){
-      const d = ok(await sb.auth.signUp({email, password, options:{data:{name}}}));
+      const back = location.origin + location.pathname.replace(/[^/]*$/,"") + "conta.html";
+      const d = ok(await sb.auth.signUp({email, password, options:{data:{name}, emailRedirectTo: back}}));
       return {needsConfirm: !d.session};
     },
     async signIn(email, password){ ok(await sb.auth.signInWithPassword({email, password})); },
