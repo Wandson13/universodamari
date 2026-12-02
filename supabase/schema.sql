@@ -207,6 +207,9 @@ grant insert, update, delete on public.products, public.product_variants to auth
 grant select on public.profiles, public.orders, public.order_items to authenticated;
 grant usage, select on all sequences in schema public to authenticated;
 grant execute on function public.is_admin() to anon, authenticated;
+-- funções de gatilho não devem ser chamadas pela API
+revoke all on function public.handle_new_user() from public, anon, authenticated;
+revoke all on function public.order_status_stock() from public, anon, authenticated;
 grant select on public.settings to anon, authenticated;
 grant update on public.settings to authenticated;
 
