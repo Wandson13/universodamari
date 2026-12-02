@@ -13,7 +13,7 @@ Site estático (GitHub Pages) com banco de dados e login pelo [Supabase](https:/
 | `produto?id=N` | Página do produto: fotos, tamanhos com estoque, quantidade, sugestões |
 | `checkout` | Finalizar pedido (exige login): endereço, forma de pagamento, confirmação e envio pelo WhatsApp |
 | `conta` | Área do cliente: entrar, criar conta, recuperar senha, meus pedidos, meus dados |
-| `admin` | Administração: painel, produtos (com foto), estoque, pedidos (status) e clientes |
+| `admin` | Administração: painel, pedidos, entregas, produtos (fotos e variações), estoque, cupons, clientes e aparência da loja |
 
 O estoque baixa sozinho quando o cliente confirma o pedido e volta quando o pedido é cancelado no admin.
 
@@ -40,7 +40,14 @@ tudo fica salvo só no navegador de quem está usando. Admin de teste: `admin@de
 Por padrão o Supabase pede confirmação de e-mail no cadastro. Para desligar:
 **Authentication → Sign In / Providers → Email → Confirm email**.
 
+## Entregas locais
+
+No admin, aba **🚚 Entregas**: cidade atendida, bairros com taxa e prazo, taxa para outros bairros, frete grátis a partir de um valor
+e retirada na loja. O checkout calcula o frete pelo bairro (o servidor confere de novo) e bloqueia endereços fora da área.
+Na aba **Pedidos** você muda a etapa (Recebido → Confirmado → Em separação → Saiu para entrega / Pronto para retirada → Entregue),
+coloca previsão e recado, e avisa o cliente no WhatsApp com a mensagem pronta. O cliente acompanha tudo em **Minha conta → Meus pedidos**.
+
 ## Configurações
 
-Em `js/config.js`: número do WhatsApp, valor do frete e valor mínimo para frete grátis.
-Se mudar o frete, mude também a regra no final da função `place_order` em `supabase/schema.sql` e rode de novo no SQL Editor.
+Em `js/config.js`: número do WhatsApp. O frete fixo (R$ 19,90, grátis acima de R$ 199) só vale enquanto nenhum bairro
+estiver cadastrado na aba Entregas.

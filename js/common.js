@@ -60,6 +60,16 @@ function renderChrome({search=false}={}){
     ${search ? `<label class="search">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
       <input id="q" type="search" placeholder="Buscar vestidos, tênis, perfumes…" aria-label="Buscar produtos"></label>` : `<div style="flex:1"></div>`}
+    <div class="bellwrap" id="bellWrap" hidden>
+      <button class="hbtn bell" id="bellBtn" aria-label="Notificações" aria-expanded="false">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/></svg>
+        <span class="bell-count" id="bellCount" hidden></span>
+      </button>
+      <div class="bellpanel" id="bellPanel" hidden>
+        <div class="bp-head"><b>Notificações</b><button type="button" id="bellReadAll">Marcar todas como lidas</button></div>
+        <div class="bp-list" id="bellList"></div>
+      </div>
+    </div>
     <a class="hbtn" href="conta" id="accountBtn" aria-label="Minha conta">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></svg>
       <span class="lbl" id="accountLbl">Entrar</span></a>
@@ -140,12 +150,78 @@ function renderChrome({search=false}={}){
 
   $("footCart").onclick = e=>{ e.preventDefault(); openCart(); };
   onSettings(applyChrome); loadSettings();
-  API.getUser().then(u=>{
-    if(!u) return;
-    $("accountLbl").textContent = (u.name||u.email).split(" ")[0];
-    if(u.is_admin) $("footAdmin").hidden = false;   // painel só aparece para administradores
-  }).catch(()=>{});
+  refreshUser();
 }
+// ===== Sino de notificações =====
+const Notif = {
+  user:null, items:[], read:new Set(), timer:null,
+  key(){ return "udm_read_" + this.user.id; },
+  loadRead(){ try{ this.read = new Set(JSON.parse(localStorage.getItem(this.key())||"[]")); }catch(e){ this.read = new Set(); } },
+  saveRead(){ try{ localStorage.setItem(this.key(), JSON.stringify([...this.read].slice(-400))); }catch(e){} },
+  stop(){ clearInterval(this.timer); this.timer = null; this.user = null; $("bellWrap").hidden = true; },
+  start(u){
+    if(this.user && this.user.id===u.id && this.timer) return;
+    const first = !this.bound; this.bound = true;
+    clearInterval(this.timer);
+    this.user = u; this.loadRead(); $("bellWrap").hidden = false;
+    if(!first){ this.refresh(); this.timer = setInterval(()=>{ if(!document.hidden) this.refresh(); }, 60000); return; }
+    $("bellBtn").onclick = e=>{ e.stopPropagation(); this.toggle(); };
+    $("bellReadAll").onclick = ()=>{ this.items.forEach(n=>this.read.add(n.key)); this.saveRead(); this.render(); };
+    $("bellList").onclick = e=>{ const a=e.target.closest("[data-nk]"); if(a){ this.read.add(a.dataset.nk); this.saveRead(); } };
+    document.addEventListener("click", e=>{ if(!$("bellWrap").contains(e.target)) this.toggle(false); });
+    document.addEventListener("keydown", e=>{ if(e.key==="Escape") this.toggle(false); });
+    this.refresh();
+    this.timer = setInterval(()=>{ if(!document.hidden) this.refresh(); }, 60000);
+    document.addEventListener("visibilitychange", ()=>{ if(!document.hidden && this.user) this.refresh(); });
+  },
+  toggle(force){
+    const open = force ?? $("bellPanel").hidden;
+    $("bellPanel").hidden = !open; $("bellBtn").setAttribute("aria-expanded", open);
+  },
+  async refresh(){
+    try{ this.items = this.user.is_admin ? await this.adminItems() : await this.customerItems(); }catch(e){ return; }
+    // cliente: na primeira vez, o que já existia conta como lido
+    const initKey = "udm_notif_init_" + this.user.id;
+    let init = null; try{ init = localStorage.getItem(initKey); }catch(e){}
+    if(!init && !this.user.is_admin){ this.items.forEach(n=>this.read.add(n.key)); this.saveRead(); }
+    try{ localStorage.setItem(initKey, "1"); }catch(e){}
+    this.render();
+  },
+  async adminItems(){
+    const [orders, prods, custs] = await Promise.all([API.adminOrders(), API.listProducts({all:true}), API.adminCustomers()]);
+    let low = 3; try{ low = Math.max(0, parseInt(localStorage.getItem("udm_low_limit")) || 3); }catch(e){}
+    const out = [], t = new Date(), md = `${String(t.getMonth()+1).padStart(2,"0")}-${String(t.getDate()).padStart(2,"0")}`;
+    orders.filter(o=>o.status==="novo").forEach(o=>out.push({key:`o:${o.id}`, icon:"🧾", title:`Novo pedido #${o.id}`, text:`${o.customer_name||""} · ${brl(o.total)}${o.coupon_code?` · cupom ${o.coupon_code}`:""}`, at:o.created_at, href:`admin?pedido=${o.id}`}));
+    prods.filter(p=>p.active).forEach(p=>{
+      const vs = (p.variants||[]).filter(v=>v.stock<=low); if(!vs.length) return;
+      out.push({key:`s:${p.id}:${vs.map(v=>v.id+"="+v.stock).join(",")}`, icon: vs.some(v=>v.stock===0)?"⛔":"⚠️", title:`Estoque baixo: ${p.name}`,
+        text: vs.slice(0,4).map(v=>`${vLabel(v)}: ${v.stock}`).join(" · ") + (vs.length>4?` · +${vs.length-4}`:""), at:null, href:"admin#estoque"});
+    });
+    custs.filter(c=>!c.is_admin && c.created_at && Date.now()-new Date(c.created_at) < 14*864e5).forEach(c=>out.push({key:`c:${c.id}`, icon:"👤", title:"Novo cliente cadastrado", text:c.name||c.email||"", at:c.created_at, href:"admin#clientes"}));
+    custs.filter(c=>c.birth_date && c.birth_date.slice(5)===md).forEach(c=>out.push({key:`b:${c.id}:${t.getFullYear()}`, icon:"🎂", title:`Aniversário hoje: ${c.name||""}`, text:"Que tal mandar um cupom de presente?", at:null, href:"admin#clientes"}));
+    return out;
+  },
+  async customerItems(){
+    const msgs = {novo:["🛍️","Recebemos seu pedido"], pago:["💳","Pagamento confirmado"], separando:["📦","Estamos separando seu pedido"], enviado:["🛵","Seu pedido saiu para entrega"], pronto:["🏬","Pedido pronto para retirada"], entregue:["🎉","Pedido entregue"], cancelado:["❌","Pedido cancelado"]};
+    return (await API.myOrders()).map(o=>{ const [icon,title] = msgs[o.status] || ["📦","Pedido atualizado"];
+      return {key:`st:${o.id}:${o.status}`, icon, title:`${title} · #${o.id}`, text:`${(o.items||[]).length} item(ns) · ${brl(o.total)}`, at:o.created_at, href:"conta"}; });
+  },
+  render(){
+    const unread = this.items.filter(n=>!this.read.has(n.key)).length;
+    $("bellCount").textContent = unread > 9 ? "9+" : unread; $("bellCount").hidden = !unread;
+    $("bellBtn").setAttribute("aria-label", unread ? `Notificações (${unread} não lidas)` : "Notificações");
+    const sorted = [...this.items].sort((a,b)=>(this.read.has(a.key)-this.read.has(b.key)) || String(b.at||"9").localeCompare(String(a.at||"9")));
+    $("bellList").innerHTML = sorted.length ? sorted.slice(0,30).map(n=>`<a class="bp-item ${this.read.has(n.key)?"":"unread"}" href="${esc(n.href)}" data-nk="${esc(n.key)}">
+        <span class="bp-ic">${n.icon}</span><span class="bp-tx"><b>${esc(n.title)}</b><small>${esc(n.text)}</small>${n.at?`<time>${relTime(n.at)}</time>`:""}</span></a>`).join("")
+      : `<div class="bp-empty">🔔<br>Nenhuma notificação por enquanto.</div>`;
+  }
+};
+function relTime(iso){
+  const s = (Date.now()-new Date(iso))/1000;
+  if(s<60) return "agora"; if(s<3600) return `há ${Math.floor(s/60)} min`; if(s<86400) return `há ${Math.floor(s/3600)} h`;
+  if(s<172800) return "ontem"; return new Date(iso).toLocaleDateString("pt-BR");
+}
+
 // ===== Configurações editáveis da loja =====
 let SETTINGS = (()=>{ try{ return API.mergeSettings(JSON.parse(localStorage.getItem("udm_settings")||"null")); }catch(e){ return API.mergeSettings(null); } })();
 const settingsListeners = [];
@@ -167,8 +243,18 @@ function loadSettings(){
   API.getSettings().then(S=>{
     const changed = JSON.stringify(S)!==JSON.stringify(SETTINGS);
     SETTINGS = S; try{ localStorage.setItem("udm_settings", JSON.stringify(S)); }catch(e){}
-    if(changed) settingsListeners.forEach(fn=>fn(S));
+    if(changed){ settingsListeners.forEach(fn=>fn(S)); if($("cartItems")) renderCart(); }
   }).catch(()=>{});
+}
+
+// Atualiza cabeçalho/sino conforme quem está logado (chamar de novo após entrar ou sair)
+function refreshUser(){
+  return API.getUser().then(u=>{
+    $("accountLbl").textContent = u ? (u.name||u.email).split(" ")[0] : "Entrar";
+    $("footAdmin").hidden = !(u && u.is_admin);   // painel só aparece para administradores
+    if(u) Notif.start(u); else Notif.stop();
+    return u;
+  }).catch(()=>null);
 }
 
 function openCart(){ renderCart(); $("drawer").classList.add("on"); $("overlay").classList.add("on"); }
@@ -195,6 +281,8 @@ function cartLines(){
 }
 function cartTotals(){
   const sub = cartLines().reduce((a,l)=>a+l.p.price*l.qty,0);
+  // com entrega local (bairros cadastrados) o frete depende do bairro: é calculado no checkout
+  if(API.localDelivery(SETTINGS)) return {sub, frete:null, total:sub};
   const frete = API.shippingFor(sub);
   return {sub, frete, total:sub+frete};
 }
@@ -212,11 +300,14 @@ function renderCart(){
       <div style="text-align:right"><b>${brl(p.price*qty)}</b><br><button class="rm" data-act="rm" data-k="${k}">remover</button></div></div>`).join("")
     : `<div class="empty">Sua sacola está vazia 🛍️<br>Explore o universo e escolha algo lindo!</div>`;
   $("cSub").textContent = brl(sub);
-  $("cFrete").textContent = sub===0 ? "—" : (frete===0 ? "Grátis 🎉" : brl(frete));
+  $("cFrete").textContent = sub===0 ? "—" : frete===null ? "calculado no checkout" : (frete===0 ? "Grátis 🎉" : brl(frete));
   $("cTotal").textContent = brl(total);
-  const falta = C.FRETE_GRATIS - sub;
-  $("shipTxt").textContent = sub===0 ? `Frete grátis em compras acima de ${brl(C.FRETE_GRATIS)}` : (falta>0 ? `Faltam ${brl(falta)} para ganhar frete grátis!` : "Você ganhou frete grátis! 🎉");
-  $("meter").style.width = Math.min(100, sub/C.FRETE_GRATIS*100) + "%";
+  const D = SETTINGS.delivery, local = API.localDelivery(SETTINGS);
+  const limite = local ? Number(D.free_above)||0 : C.FRETE_GRATIS, falta = limite - sub;
+  $("meter").parentElement.hidden = !limite;
+  if(!limite) $("shipTxt").textContent = D.city ? `🛵 Entregamos em ${D.city}${D.pickup.enabled?" · ou retire na loja":""}` : "🛵 Frete calculado pelo seu bairro";
+  else $("shipTxt").textContent = sub===0 ? `Frete grátis em compras acima de ${brl(limite)}` : (falta>0 ? `Faltam ${brl(falta)} para ganhar frete grátis!` : "Você ganhou frete grátis! 🎉");
+  $("meter").style.width = (limite ? Math.min(100, sub/limite*100) : 0) + "%";
   const g = $("goCheckout"); g.style.pointerEvents = lines.length ? "" : "none"; g.style.opacity = lines.length ? "" : ".5";
   updateBadge();
 }
@@ -250,6 +341,7 @@ const PF = {
         <label class="f">Nome *<input data-pf="first_name" required autocomplete="given-name" value="${v("first_name")}"></label>
         <label class="f">Sobrenome *<input data-pf="last_name" required autocomplete="family-name" value="${v("last_name")}"></label>
         <label class="f">CPF *<input data-pf="cpf" required inputmode="numeric" placeholder="000.000.000-00" value="${esc(maskCPF(u.cpf))}"></label>
+        <label class="f">Data de nascimento *<input data-pf="birth_date" type="date" required min="1900-01-01" max="${new Date().toISOString().slice(0,10)}" value="${/^\d{4}-\d{2}-\d{2}$/.test(u.birth_date||"")?u.birth_date:""}"></label>
         <label class="f">Gênero *<select data-pf="gender" required><option value="">Selecione…</option>${GENDERS.map(g=>`<option ${u.gender===g?"selected":""}>${g}</option>`).join("")}</select></label>
         <label class="f">Celular / WhatsApp *<input data-pf="phone" required inputmode="tel" autocomplete="tel" placeholder="(00) 00000-0000" value="${esc(maskPhone(u.phone))}"></label>
       </div>`;
@@ -281,6 +373,7 @@ const PF = {
         if(d.logradouro) q("street").value = d.logradouro;
         if(d.bairro) q("neighborhood").value = d.bairro;
         q("city").value = d.localidade || ""; q("state").value = d.uf || "";
+        root.dispatchEvent(new CustomEvent("pf:address", {bubbles:true}));
         msg.textContent = "✓ Endereço encontrado"; msg.className = "ok";
         (d.logradouro ? q("number") : q("street")).focus();
       }catch(e){ msg.textContent = "Não foi possível buscar o CEP — preencha manualmente."; msg.className="err"; last=""; }
@@ -294,6 +387,10 @@ const PF = {
     const fail = (k, m) => { const el=root.querySelector(`[data-pf="${k}"]`); el.setCustomValidity(m); el.reportValidity(); el.focus(); throw new Error(m); };
     if("cpf" in out){ if(!validCPF(out.cpf)) fail("cpf","CPF inválido. Confira os números."); out.cpf = maskCPF(out.cpf); }
     if("phone" in out && onlyDigits(out.phone).length<10) fail("phone","Informe o celular com DDD.");
+    if("birth_date" in out){
+      const d = out.birth_date, age = d ? (Date.now()-new Date(d+"T12:00:00"))/31557600000 : -1;
+      if(!d || age<0 || age>120) fail("birth_date","Informe uma data de nascimento válida.");
+    }
     if("cep" in out && onlyDigits(out.cep).length!==8) fail("cep","CEP inválido.");
     if("first_name" in out) out.name = `${out.first_name} ${out.last_name}`.trim();
     if("street" in out) out.address = `${out.street}, ${out.number}${out.complement?" - "+out.complement:""} - ${out.neighborhood}`;
@@ -301,7 +398,7 @@ const PF = {
   }
 };
 
-window.UDM = {PF, validCPF, maskCPF, maskPhone, maskCEP, $, esc, nl2br, onSettings, get settings(){ return SETTINGS; }, setSettings(S){ SETTINGS=API.mergeSettings(S); try{ localStorage.setItem("udm_settings", JSON.stringify(SETTINGS)); }catch(e){} settingsListeners.forEach(fn=>fn(SETTINGS)); }, brl, norm, fmtDate, safeColor, safeUrl, pic, picBg, imagesOf, vLabel, stockOf, catName, SHAPES, SHAPE_NAMES,
+window.UDM = {refreshUser, Notif, PF, validCPF, maskCPF, maskPhone, maskCEP, $, esc, nl2br, onSettings, get settings(){ return SETTINGS; }, setSettings(S){ SETTINGS=API.mergeSettings(S); try{ localStorage.setItem("udm_settings", JSON.stringify(SETTINGS)); }catch(e){} settingsListeners.forEach(fn=>fn(SETTINGS)); }, brl, norm, fmtDate, safeColor, safeUrl, pic, picBg, imagesOf, vLabel, stockOf, catName, SHAPES, SHAPE_NAMES,
   renderChrome, openCart, closeOverlays, Cart, renderCart, cartLines, cartTotals, toast, loadProducts,
   get products(){ return PRODUCTS; }};
 })();

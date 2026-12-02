@@ -26,18 +26,30 @@
   <section id="app" hidden>
     <div class="tabs" role="tablist" id="tabs">
       <button data-tab="dash" aria-selected="true">📊 Painel</button>
+      <button data-tab="orders" aria-selected="false">🧾 Pedidos <span class="tbadge" id="tbOrders" hidden></span></button>
+      <button data-tab="delivery" aria-selected="false">🚚 Entregas</button>
       <button data-tab="products" aria-selected="false">🏷️ Produtos</button>
-      <button data-tab="stock" aria-selected="false">📦 Estoque</button>
-      <button data-tab="orders" aria-selected="false">🧾 Pedidos</button>
+      <button data-tab="stock" aria-selected="false">📦 Estoque <span class="tbadge" id="tbStock" hidden></span></button>
+      <button data-tab="coupons" aria-selected="false">🎟️ Cupons</button>
       <button data-tab="customers" aria-selected="false">👥 Clientes</button>
       <button data-tab="look" aria-selected="false">✨ Aparência da loja</button>
     </div>
 
     <div data-panel="dash">
       <div class="stats" id="stats"></div>
+      <div class="dash-grid">
+        <section class="panel chart-card">
+          <div class="chart-head"><div><h3>Vendas dos últimos 14 dias</h3><span class="muted" id="chartSub"></span></div><b class="hero-num" id="chartTotal"></b></div>
+          <div class="chart" id="chart"></div>
+        </section>
+        <section class="panel">
+          <h3 style="margin-top:0">Mais vendidos (30 dias)</h3>
+          <div id="topList"></div>
+        </section>
+      </div>
       <div class="cols">
-        <div><h3>Últimos pedidos</h3><div id="lastOrders"></div></div>
-        <div><h3>Estoque baixo (até 3)</h3><div id="lowList"></div></div>
+        <div><div class="sec-h"><h3>Últimos pedidos</h3><a href="#pedidos" data-go="orders">Ver todos →</a></div><div id="lastOrders"></div></div>
+        <div><div class="sec-h"><h3>Estoque baixo</h3><a href="#estoque" data-go="stock">Ver estoque →</a></div><div id="lowList"></div></div>
       </div>
     </div>
 
@@ -50,26 +62,77 @@
     </div>
 
     <div data-panel="stock" hidden>
+      <div class="stats" id="sStats"></div>
       <div class="toolbar">
         <input id="sSearch" type="search" placeholder="Buscar produto…">
-        <select id="sFilter"><option value="all">Todos</option><option value="low">Estoque baixo (até 3)</option><option value="zero">Esgotados</option></select>
+        <select id="sCat"><option value="all">Todas as categorias</option></select>
+        <select id="sFilter"><option value="all">Todos</option><option value="alert">Com alerta (baixo ou esgotado)</option><option value="low">Estoque baixo</option><option value="zero">Com variação esgotada</option></select>
+        <select id="sSort"><option value="name">Ordenar: nome</option><option value="asc">Menor estoque</option><option value="desc">Maior estoque</option></select>
+        <button type="button" class="btn ghost sm" id="sToggleAll">Abrir todos</button>
       </div>
-      <p class="muted" style="font-size:.9rem">Altere a quantidade e clique em salvar. O estoque baixa sozinho quando um cliente faz um pedido e volta se o pedido for cancelado.</p>
-      <div class="tablewrap"><table><thead><tr><th>Produto</th><th>Variação</th><th>Quantidade</th><th></th></tr></thead><tbody id="sRows"></tbody></table></div>
+      <p class="muted" style="font-size:.88rem;margin-top:0">Clique no produto para ver as variações. Altere as quantidades e clique em <b>Salvar</b>. O estoque baixa sozinho a cada pedido e volta se o pedido for cancelado. Alerta de estoque baixo: <label style="display:inline-flex;gap:6px;align-items:center">até <input id="sLowLimit" type="number" min="0" max="99" value="3" style="width:64px;padding:4px 8px"> peças</label></p>
+      <div id="sList"></div>
     </div>
 
     <div data-panel="orders" hidden>
       <div class="toolbar">
         <input id="oSearch" type="search" placeholder="Buscar por nº, cliente ou telefone…">
-        <select id="oFilter"><option value="all">Todos os status</option></select>
       </div>
+      <div class="chips" id="oChips"></div>
       <div id="oList"></div>
+    </div>
+
+    <div data-panel="coupons" hidden>
+      <div class="toolbar">
+        <input id="kSearch" type="search" placeholder="Buscar cupom…">
+        <button class="btn" id="newCoupon">+ Novo cupom</button>
+      </div>
+      <div class="tablewrap"><table><thead><tr><th>Código</th><th>Desconto</th><th>Compra mínima</th><th>Usos</th><th>Validade</th><th>Situação</th><th></th></tr></thead><tbody id="kRows"></tbody></table></div>
+      <p class="muted" style="font-size:.88rem">O cliente digita o código na tela de finalizar pedido. O desconto é conferido e calculado pelo servidor.</p>
     </div>
 
     <div data-panel="customers" hidden>
       <div class="toolbar"><input id="cSearch" type="search" placeholder="Buscar cliente…"></div>
-      <div class="tablewrap"><table><thead><tr><th>Cliente</th><th>E-mail</th><th>WhatsApp</th><th>CPF</th><th>Gênero</th><th>Cidade</th><th>Pedidos</th><th>Total gasto</th><th>Desde</th></tr></thead><tbody id="cRows"></tbody></table></div>
+      <div class="tablewrap"><table><thead><tr><th>Cliente</th><th>E-mail</th><th>WhatsApp</th><th>CPF</th><th>Nascimento</th><th>Gênero</th><th>Cidade</th><th>Pedidos</th><th>Total gasto</th><th>Desde</th></tr></thead><tbody id="cRows"></tbody></table></div>
     </div>
+    <div data-panel="delivery" hidden>
+      <div class="stats" id="dStats"></div>
+      <form class="panel" id="dForm">
+        <p class="muted" style="margin-top:0">Aqui você define onde a loja entrega e quanto custa. O cliente escolhe <b>entrega</b> ou <b>retirada</b> no checkout,
+          o frete é calculado pelo bairro, e ele acompanha cada etapa em “Meus pedidos” conforme você muda o status do pedido na aba Pedidos.</p>
+        <section class="msec">
+          <div class="msec-h"><h4>📍 Cidade atendida</h4></div>
+          <div class="fgrid">
+            <label class="f">Cidade<input id="dCity" placeholder="Ex.: Imperatriz"></label>
+            <label class="f">Estado (UF)<input id="dState" maxlength="2" placeholder="MA" style="text-transform:uppercase"></label>
+          </div>
+          <label class="check" style="margin-top:10px"><input type="checkbox" id="dOnlyLocal" checked> Vender só para essa cidade (pedidos de outras cidades são bloqueados no checkout)</label>
+        </section>
+        <section class="msec">
+          <div class="msec-h"><h4>🏘️ Bairros e taxas de entrega</h4><span class="muted">Escreva o nome do bairro como aparece no CEP. Taxa 0 = entrega grátis.</span></div>
+          <div class="zone-row muted" style="font-size:.82rem;font-weight:700"><span>Bairro</span><span>Taxa (R$)</span><span>Prazo</span><span></span></div>
+          <div id="dZones"></div>
+          <button type="button" class="btn ghost sm" id="dAddZone">+ Adicionar bairro</button>
+          <div class="fgrid" style="margin-top:14px">
+            <label class="f">Taxa para bairros fora da lista (R$)<input id="dOtherFee" type="number" min="0" step="0.01" placeholder="Vazio = não entregamos"></label>
+            <label class="f">Prazo para esses bairros<input id="dOtherEta" placeholder="Ex.: até 2 dias úteis"></label>
+            <label class="f">Frete grátis a partir de (R$)<input id="dFree" type="number" min="0" step="0.01" placeholder="0 = sem frete grátis"></label>
+          </div>
+          <p class="muted" style="font-size:.85rem;margin-bottom:0">Enquanto nenhum bairro estiver cadastrado, a loja usa o frete fixo antigo (R$ 19,90, grátis acima de R$ 199).</p>
+        </section>
+        <section class="msec">
+          <div class="msec-h"><h4>🏬 Retirada na loja</h4></div>
+          <label class="check"><input type="checkbox" id="dPickup"> Permitir que o cliente retire o pedido na loja (sem frete)</label>
+          <div class="fgrid" style="margin-top:10px">
+            <label class="f">Endereço para retirada<input id="dPickAddr" placeholder="Rua, número, bairro"></label>
+            <label class="f">Horário de retirada<input id="dPickHours" placeholder="Seg. a sáb., 9h às 18h"></label>
+          </div>
+        </section>
+        <div class="msg" id="dMsg"></div>
+        <div class="mfoot" style="position:sticky;bottom:0"><span></span><button class="btn" id="dSave">Salvar entregas</button></div>
+      </form>
+    </div>
+
     <div data-panel="look" hidden>
       <form id="lookForm">
         <p class="muted">Edite os textos da loja. Nas listas, use ＋ para adicionar itens, ▲▼ para mudar a ordem e ✕ para remover. Dica: no ícone dá para colar qualquer emoji (🚚 💳 🎁 ⭐ 💖 📦 🛍️).</p>
@@ -179,6 +242,34 @@
   </form>
 </div>
 
+<!-- Modal de cupom -->
+<div class="modal" id="kModal" role="dialog" aria-modal="true" aria-labelledby="kmTitle">
+  <form id="kForm">
+    <div class="mh"><h3 id="kmTitle">Cupom</h3><button type="button" class="x" id="kmClose" aria-label="Fechar">×</button></div>
+    <div class="fgrid">
+      <label class="f">Código *<span class="coupon-row"><input id="kmCode" required maxlength="30" style="text-transform:uppercase" placeholder="EX.: MARI10"><button type="button" class="btn ghost sm" id="kmGen" title="Gerar código">🎲</button></span></label>
+      <label class="f">Descrição (opcional)<input id="kmDesc" placeholder="Ex.: 10% para clientes novos"></label>
+    </div>
+    <div class="fgrid" style="margin-top:12px">
+      <label class="f">Tipo de desconto<select id="kmType"><option value="percent">Porcentagem (%)</option><option value="fixed">Valor fixo (R$)</option><option value="frete">Frete grátis</option></select></label>
+      <label class="f" id="kmValueBox"><span id="kmValueLbl">Desconto (%)</span><input id="kmValue" type="number" step="0.01" min="0"></label>
+      <label class="f">Compra mínima (R$)<input id="kmMin" type="number" step="0.01" min="0" value="0"></label>
+    </div>
+    <div class="fgrid" style="margin-top:12px">
+      <label class="f">Limite de usos (vazio = sem limite)<input id="kmMax" type="number" min="1"></label>
+      <label class="f">Começa em (opcional)<input id="kmStart" type="date"></label>
+      <label class="f">Termina em (opcional)<input id="kmEnd" type="date"></label>
+    </div>
+    <label class="check"><input type="checkbox" id="kmOnce" checked> Cada cliente pode usar só uma vez</label>
+    <label class="check" style="margin-top:8px"><input type="checkbox" id="kmActive" checked> Cupom ativo</label>
+    <div class="msg" id="kmMsg"></div>
+    <div class="mfoot" style="position:static;margin:0">
+      <button type="button" class="btn danger" id="kmDelete">Excluir cupom</button>
+      <button class="btn" id="kmSave">Salvar cupom</button>
+    </div>
+  </form>
+</div>
+
 <script src="js/config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="js/api.js"></script>
@@ -196,45 +287,117 @@ $("loginForm").onsubmit = async e=>{
   catch(err){ $("lMsg").className="msg err"; $("lMsg").textContent=err.message; }
 };
 async function boot(){
-  const u = await API.getUser();
+  const u = await UDM.refreshUser();
   if(!u){ $("loginForm").hidden=false; $("app").hidden=true; $("sub").textContent = "Entre com a conta de administrador."; return; }
   if(!u.is_admin){ $("loginForm").hidden=true; $("app").hidden=true; $("sub").innerHTML = `Você está logado como <b>${esc(u.email)}</b>, que não é administrador. <a href="conta">Ir para minha conta</a>`; return; }
   $("loginForm").hidden=true; $("app").hidden=false;
   $("sub").textContent = `Logado como ${u.email}`;
   $("accountLbl").textContent = (u.name||u.email).split(" ")[0];
-  await reload(); loadLook();
+  await reload(); loadLook(); loadCoupons();
+  API.getSettings().then(S=>{ fillDelivery(S); renderDelivStats(); }).catch(()=>fillDelivery(UDM.settings));
+  const ped = new URLSearchParams(location.search).get("pedido");
+  if(ped){ showTab("orders"); $("oSearch").value = ped; renderOrders(); } else showTab(tabFromHash());
 }
 async function reload(){
   [products, orders, customers] = await Promise.all([API.listProducts({all:true}), API.adminOrders(), API.adminCustomers()]);
   renderAll();
 }
-function renderAll(){ renderDash(); renderProducts(); renderStock(); renderOrders(); renderCustomers(); }
+function renderAll(){ renderDash(); renderProducts(); renderStock(); renderOrders(); renderCustomers(); renderDelivStats(); }
 
 // ===== Abas =====
-$("tabs").onclick = e=>{
-  const b = e.target.closest("[data-tab]"); if(!b) return;
-  document.querySelectorAll("[data-tab]").forEach(x=>x.setAttribute("aria-selected", x===b));
-  document.querySelectorAll("[data-panel]").forEach(p=>p.hidden = p.dataset.panel!==b.dataset.tab);
-};
+const TAB_HASH = {dash:"painel", orders:"pedidos", delivery:"entregas", products:"produtos", stock:"estoque", coupons:"cupons", customers:"clientes", look:"aparencia"};
+function showTab(tab){
+  if(!TAB_HASH[tab]) tab = "dash";
+  document.querySelectorAll("[data-tab]").forEach(x=>x.setAttribute("aria-selected", x.dataset.tab===tab));
+  document.querySelectorAll("[data-panel]").forEach(p=>p.hidden = p.dataset.panel!==tab);
+  history.replaceState(null, "", location.pathname + location.search.replace(/[?&]pedido=\d+/,"") + "#" + TAB_HASH[tab]);
+}
+const tabFromHash = () => Object.keys(TAB_HASH).find(k=>"#"+TAB_HASH[k]===location.hash) || "dash";
+$("tabs").onclick = e=>{ const b = e.target.closest("[data-tab]"); if(b) showTab(b.dataset.tab); };
+document.addEventListener("click", e=>{ const a = e.target.closest("[data-go]"); if(a){ e.preventDefault(); showTab(a.dataset.go); window.scrollTo({top:0,behavior:"smooth"}); } });
+window.addEventListener("hashchange", ()=>showTab(tabFromHash()));
 
 // ===== Painel =====
+let LOW = 3;
+try{ LOW = Math.max(0, parseInt(localStorage.getItem("udm_low_limit")) || 3); }catch(e){}
+const dayKey = d => { const x = new Date(d); return `${x.getFullYear()}-${String(x.getMonth()+1).padStart(2,"0")}-${String(x.getDate()).padStart(2,"0")}`; };
 function renderDash(){
   const valid = orders.filter(o=>o.status!=="cancelado");
-  const month = new Date().toISOString().slice(0,7);
-  const fat = valid.filter(o=>o.created_at.slice(0,7)===month).reduce((a,o)=>a+Number(o.total),0);
-  const low = [];
-  products.forEach(p=>(p.variants||[]).forEach(v=>{ if(v.stock<=3) low.push({p,v}); }));
+  const now = new Date(), month = dayKey(now).slice(0,7);
+  const fat = valid.filter(o=>dayKey(o.created_at).slice(0,7)===month).reduce((a,o)=>a+Number(o.total),0);
+  const alerts = stockAlerts();
   $("stats").innerHTML = [
-    [orders.filter(o=>o.status==="novo").length, "Pedidos novos"],
+    [orders.filter(o=>o.status==="novo").length, "Pedidos novos", "orders"],
     [brl(fat), "Vendas no mês"],
-    [valid.length, "Pedidos (total)"],
-    [products.filter(p=>p.active).length, "Produtos à venda"],
-    [products.reduce((a,p)=>a+stockOf(p),0), "Peças em estoque"],
-    [customers.length, "Clientes"]
-  ].map(([n,l])=>`<div class="stat"><b>${esc(n)}</b><span>${l}</span></div>`).join("");
+    [valid.length ? brl(valid.reduce((a,o)=>a+Number(o.total),0)/valid.length) : brl(0), "Ticket médio"],
+    [products.filter(p=>p.active).length, "Produtos à venda", "products"],
+    [alerts.products, "Produtos com alerta de estoque", "stock"],
+    [customers.length, "Clientes", "customers"]
+  ].map(([n,l,go])=>`<${go?`a href="#${TAB_HASH[go]}" data-go="${go}"`:"div"} class="stat"><b>${esc(n)}</b><span>${l}</span></${go?"a":"div"}>`).join("");
+
+  // gráfico: vendas por dia (14 dias)
+  const days = [...Array(14)].map((_,i)=>{ const d=new Date(now); d.setDate(d.getDate()-13+i); return dayKey(d); });
+  const byDay = Object.fromEntries(days.map(d=>[d,{v:0,n:0}]));
+  valid.forEach(o=>{ const k=dayKey(o.created_at); if(byDay[k]){ byDay[k].v+=Number(o.total); byDay[k].n++; } });
+  const tot = days.reduce((a,d)=>a+byDay[d].v,0), cnt = days.reduce((a,d)=>a+byDay[d].n,0);
+  $("chartTotal").textContent = brl(tot);
+  $("chartSub").textContent = `${cnt} pedido${cnt===1?"":"s"} · cancelados não entram`;
+  drawChart(days.map(d=>({d, ...byDay[d]})));
+
+  // mais vendidos (30 dias)
+  const since = Date.now()-30*864e5, agg = {};
+  valid.filter(o=>new Date(o.created_at)>=since).forEach(o=>(o.items||[]).forEach(i=>{
+    const k = i.product_id ?? i.name; agg[k] = agg[k] || {name:i.name, pid:i.product_id, q:0, v:0}; agg[k].q += i.qty; agg[k].v += i.qty*Number(i.price);
+  }));
+  const top = Object.values(agg).sort((a,b)=>b.q-a.q).slice(0,5), maxQ = top[0]?.q || 1;
+  $("topList").innerHTML = top.length ? top.map((t,i)=>{
+    const p = products.find(p=>p.id===t.pid);
+    return `<div class="top-row"><span class="top-n">${i+1}</span>${p?`<div class="mini" style="width:40px;height:40px;background:${picBg(p)}">${pic(p)}</div>`:""}
+      <div class="top-info"><b>${esc(t.name)}</b><div class="top-bar"><i style="width:${Math.max(4,t.q/maxQ*100)}%"></i></div></div>
+      <div class="top-val"><b>${t.q} un.</b><small>${brl(t.v)}</small></div></div>`;
+  }).join("") : `<p class="muted">Ainda não há vendas nos últimos 30 dias.</p>`;
+
   $("lastOrders").innerHTML = orders.slice(0,5).map(orderCard).join("") || `<p class="muted">Nenhum pedido ainda.</p>`;
-  $("lowList").innerHTML = low.length ? `<div class="tablewrap"><table><tbody>${low.slice(0,12).map(({p,v})=>`<tr><td>${esc(p.name)}</td><td>${esc(UDM.vLabel(v))}</td><td class="low-stock">${v.stock}</td></tr>`).join("")}</tbody></table></div>` : `<p class="muted">Tudo certo com o estoque ✓</p>`;
+  $("lowList").innerHTML = alerts.list.length ? alerts.list.slice(0,8).map(({p,vs})=>`<a class="low-card" href="#estoque" data-go="stock" data-open="${p.id}">
+      <div class="mini" style="width:44px;height:44px;background:${picBg(p)}">${pic(p)}</div>
+      <div style="min-width:0"><b>${esc(p.name)}</b><div class="low-tags">${vs.slice(0,6).map(v=>`<span class="${v.stock===0?"out":"low"}">${esc(UDM.vLabel(v))}: ${v.stock}</span>`).join("")}${vs.length>6?`<span>+${vs.length-6}</span>`:""}</div></div></a>`).join("")
+    : `<p class="muted">Tudo certo com o estoque ✓</p>`;
+  $("tbOrders").textContent = orders.filter(o=>o.status==="novo").length; $("tbOrders").hidden = !orders.some(o=>o.status==="novo");
+  $("tbStock").textContent = alerts.products; $("tbStock").hidden = !alerts.products;
 }
+function stockAlerts(){
+  const list = products.map(p=>({p, vs:(p.variants||[]).filter(v=>v.stock<=LOW).sort((a,b)=>a.stock-b.stock)})).filter(x=>x.vs.length && x.p.active);
+  return {list, products:list.length};
+}
+function drawChart(data){
+  const el = $("chart"), W = Math.max(280, el.clientWidth || 600), H = 220, m = {t:14, r:8, b:26, l:8};
+  const max = Math.max(...data.map(d=>d.v), 1), nice = niceMax(max);
+  const iw = W-m.l-m.r, ih = H-m.t-m.b, step = iw/data.length, bw = Math.max(6, Math.min(28, step-4));
+  const y = v => m.t + ih - (v/nice)*ih;
+  const grid = [0, nice/2, nice].map(g=>`<line x1="${m.l}" x2="${W-m.r}" y1="${y(g)}" y2="${y(g)}" class="grid"/><text x="${W-m.r}" y="${y(g)-4}" text-anchor="end" class="ax">${g?brl(g).replace(",00",""):""}</text>`).join("");
+  const bars = data.map((d,i)=>{
+    const x = m.l + i*step + (step-bw)/2, h = Math.max(d.v>0?3:0, (d.v/nice)*ih), r = Math.min(4, h/2, bw/2);
+    const top = m.t+ih-h, path = h ? `M${x},${m.t+ih} V${top+r} Q${x},${top} ${x+r},${top} H${x+bw-r} Q${x+bw},${top} ${x+bw},${top+r} V${m.t+ih} Z` : "";
+    const lbl = new Date(d.d+"T12:00:00").toLocaleDateString("pt-BR",{day:"2-digit",month:"2-digit"});
+    return `<g class="bar" data-i="${i}"><rect x="${m.l+i*step}" y="${m.t}" width="${step}" height="${ih}" fill="transparent"/>${path?`<path d="${path}"/>`:""}
+      ${(i%2===(data.length-1)%2)?`<text x="${x+bw/2}" y="${H-8}" text-anchor="middle" class="ax">${lbl}</text>`:""}</g>`;
+  }).join("");
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" role="img" aria-label="Vendas por dia nos últimos 14 dias">${grid}<line x1="${m.l}" x2="${W-m.r}" y1="${m.t+ih}" y2="${m.t+ih}" class="base"/>${bars}</svg><div class="tip" id="chartTip" hidden></div>
+    <details class="chart-table"><summary>Ver como tabela</summary><div class="tablewrap"><table><thead><tr><th>Dia</th><th>Pedidos</th><th>Vendas</th></tr></thead><tbody>${data.map(d=>`<tr><td>${new Date(d.d+"T12:00:00").toLocaleDateString("pt-BR")}</td><td>${d.n}</td><td>${brl(d.v)}</td></tr>`).join("")}</tbody></table></div></details>`;
+  const tip = $("chartTip");
+  el.querySelectorAll(".bar").forEach(g=>{
+    g.addEventListener("mouseenter", ()=>{
+      const d = data[+g.dataset.i]; g.classList.add("on");
+      tip.innerHTML = `<b>${new Date(d.d+"T12:00:00").toLocaleDateString("pt-BR",{weekday:"short",day:"2-digit",month:"2-digit"})}</b><br>${brl(d.v)} · ${d.n} pedido${d.n===1?"":"s"}`;
+      tip.hidden = false;
+      const r = g.getBoundingClientRect(), pr = el.getBoundingClientRect();
+      tip.style.left = Math.min(pr.width-140, Math.max(0, r.left-pr.left+r.width/2-70)) + "px"; tip.style.top = "0px";
+    });
+    g.addEventListener("mouseleave", ()=>{ g.classList.remove("on"); tip.hidden = true; });
+  });
+}
+function niceMax(v){ const p = Math.pow(10, Math.floor(Math.log10(v))); return [1,2,2.5,5,10].map(k=>k*p).find(x=>x>=v) || v; }
+let chartW = 0; window.addEventListener("resize", ()=>{ const w=$("chart").clientWidth; if(products.length && Math.abs(w-chartW)>40){ chartW=w; renderDash(); } });
 
 // ===== Produtos =====
 function renderProducts(){
@@ -242,7 +405,7 @@ function renderProducts(){
   $("pRows").innerHTML = products.filter(p=>!q||norm(p.name).includes(q)).map(p=>{
     const st = stockOf(p);
     return `<tr><td><div class="mini" style="background:${picBg(p)}">${pic(p)}</div></td>
-      <td><b>${esc(p.name)}</b></td><td>${esc(catName(p.category))}</td>
+      <td><b>${esc(p.name)}</b><br><small class="muted">${(()=>{ const vs=p.variants||[], nc=new Set(vs.map(v=>v.color).filter(Boolean)).size; return `${nc?nc+" cores · ":""}${vs.length} variações · ${UDM.imagesOf(p).length} fotos`; })()}</small></td><td>${esc(catName(p.category))}</td>
       <td>${brl(p.price)}${p.old_price?` <s class="muted">${brl(p.old_price)}</s>`:""}</td>
       <td class="${st<=3?"low-stock":""}">${st}</td>
       <td>${p.active?"✅ Visível":"🚫 Oculto"}</td>
@@ -388,65 +551,292 @@ $("pmDelete").onclick = async ()=>{
   catch(err){ pmMsg(err.message); }
 };
 
-// ===== Estoque =====
-function renderStock(){
-  const q = norm($("sSearch").value), f = $("sFilter").value;
-  const rows = [];
-  products.filter(p=>!q||norm(p.name).includes(q)).forEach(p=>(p.variants||[]).forEach(v=>{
-    if(f==="low" && v.stock>3) return; if(f==="zero" && v.stock>0) return;
-    rows.push(`<tr><td><b>${esc(p.name)}</b>${p.active?"":" <span class='muted'>(oculto)</span>"}</td><td>${esc(UDM.vLabel(v))}</td>
-      <td><input class="stock-in" type="number" min="0" value="${v.stock}" data-sv="${v.id}" aria-label="Quantidade"> ${v.stock<=3?`<span class="low-stock">baixo</span>`:""}</td>
-      <td><button class="btn ghost sm" data-save="${v.id}">Salvar</button></td></tr>`);
-  }));
-  $("sRows").innerHTML = rows.join("") || `<tr><td colspan="4" class="muted">Nada aqui.</td></tr>`;
+// ===== Estoque (agrupado por produto) =====
+$("sCat").innerHTML += API.CATEGORIES.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join("");
+$("sLowLimit").value = LOW;
+const openStock = new Set();
+let stockDirty = {};   // variantId -> nova quantidade
+function stockCell(v){
+  const val = v.id in stockDirty ? stockDirty[v.id] : v.stock;
+  const cls = val===0 ? "out" : (val<=LOW ? "low" : "");
+  return `<input class="scell ${cls} ${v.id in stockDirty?"dirty":""}" type="number" min="0" inputmode="numeric" value="${val}" data-sv="${v.id}" aria-label="${esc(UDM.vLabel(v))}">`;
 }
-$("sSearch").oninput = renderStock; $("sFilter").onchange = renderStock;
-$("sRows").onclick = async e=>{
-  const b = e.target.closest("[data-save]"); if(!b) return;
-  const val = Math.max(0, parseInt(document.querySelector(`[data-sv="${b.dataset.save}"]`).value)||0);
-  try{ await API.setStock(+b.dataset.save, val); UDM.toast("Estoque atualizado ✓"); await reload(); }catch(err){ UDM.toast(err.message); }
+function renderStock(){
+  const q = norm($("sSearch").value), f = $("sFilter").value, cat = $("sCat").value, sort = $("sSort").value;
+  let list = products.filter(p=>(!q||norm(p.name).includes(q)) && (cat==="all"||p.category===cat));
+  list = list.filter(p=>{
+    const vs = p.variants||[], low = vs.some(v=>v.stock>0&&v.stock<=LOW), zero = vs.some(v=>v.stock===0);
+    return f==="all" || (f==="alert"&&(low||zero)) || (f==="low"&&low) || (f==="zero"&&zero);
+  });
+  if(sort==="asc") list.sort((a,b)=>stockOf(a)-stockOf(b)); else if(sort==="desc") list.sort((a,b)=>stockOf(b)-stockOf(a)); else list.sort((a,b)=>a.name.localeCompare(b.name,"pt-BR"));
+  const all = products.flatMap(p=>p.variants||[]);
+  $("sStats").innerHTML = [
+    [products.reduce((a,p)=>a+stockOf(p),0), "Peças em estoque"],
+    [brl(products.reduce((a,p)=>a+stockOf(p)*Number(p.price),0)), "Valor em estoque (preço de venda)"],
+    [all.filter(v=>v.stock>0&&v.stock<=LOW).length, `Variações com estoque baixo (≤ ${LOW})`],
+    [all.filter(v=>v.stock===0).length, "Variações esgotadas"]
+  ].map(([n,l])=>`<div class="stat"><b>${esc(n)}</b><span>${l}</span></div>`).join("");
+  $("sList").innerHTML = list.map(p=>{
+    const vs = p.variants||[], total = stockOf(p);
+    const nLow = vs.filter(v=>v.stock>0&&v.stock<=LOW).length, nOut = vs.filter(v=>v.stock===0).length;
+    const colors = [...new Set(vs.map(v=>v.color||""))], hasColors = colors.some(c=>c);
+    const sizes = [...new Set(vs.map(v=>v.size))];
+    const setOrder = (API.SIZE_SETS[p.size_type]||{sizes:[]}).sizes;
+    sizes.sort((a,b)=>{ const ia=setOrder.indexOf(a), ib=setOrder.indexOf(b); return (ia<0?99:ia)-(ib<0?99:ib); });
+    const dirty = vs.some(v=>v.id in stockDirty);
+    let body;
+    if(hasColors){
+      body = `<div class="tablewrap"><table class="smatrix"><thead><tr><th>Cor</th>${sizes.map(z=>`<th>${esc(z)}</th>`).join("")}<th>Total</th></tr></thead><tbody>${colors.map(c=>{
+        const row = vs.filter(v=>(v.color||"")===c), ph = row.find(v=>v.image_url);
+        return `<tr><td class="scolor">${ph?`<img src="${esc(ph.image_url)}" alt="">`:""}<b>${esc(c||"Sem cor")}</b></td>${sizes.map(z=>{ const v=row.find(v=>v.size===z); return `<td>${v?stockCell(v):`<span class="muted">—</span>`}</td>`; }).join("")}<td><b>${row.reduce((a,v)=>a+(v.id in stockDirty?stockDirty[v.id]:v.stock),0)}</b></td></tr>`;
+      }).join("")}</tbody></table></div>`;
+    } else {
+      body = `<div class="sflat">${vs.map(v=>`<label><span>${esc(v.size)}</span>${stockCell(v)}</label>`).join("")}</div>`;
+    }
+    return `<details class="sp ${dirty?"is-dirty":""}" data-pid="${p.id}" ${openStock.has(p.id)?"open":""}>
+      <summary>
+        <div class="mini" style="background:${picBg(p)}">${pic(p)}</div>
+        <div class="sp-info"><b>${esc(p.name)}</b>${p.active?"":` <span class="muted">(oculto)</span>`}<small>${esc(catName(p.category))} · ${hasColors?`${colors.length} cores · `:""}${vs.length} variações</small></div>
+        <div class="sp-tags">${nOut?`<span class="out">${nOut} esgotada${nOut>1?"s":""}</span>`:""}${nLow?`<span class="low">${nLow} baixa${nLow>1?"s":""}</span>`:""}${dirty?`<span class="dirty">não salvo</span>`:""}</div>
+        <div class="sp-total"><b>${total}</b><small>peças</small></div>
+        <span class="chev" aria-hidden="true">›</span>
+      </summary>
+      <div class="sp-body">${body}
+        <div class="sp-actions">
+          <span class="sp-quick">Ajuste rápido de todas: <button type="button" class="btn ghost sm" data-all="${p.id}" data-d="-1">−1</button><button type="button" class="btn ghost sm" data-all="${p.id}" data-d="1">+1</button><button type="button" class="btn ghost sm" data-all="${p.id}" data-d="5">+5</button></span>
+          <span style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn ghost sm" data-edit-p="${p.id}">Editar produto</button><button type="button" class="btn ghost sm" data-undo="${p.id}" ${dirty?"":"disabled"}>Desfazer</button><button type="button" class="btn sm" data-savep="${p.id}" ${dirty?"":"disabled"}>Salvar estoque</button></span>
+        </div>
+      </div>
+    </details>`;
+  }).join("") || `<div class="empty">Nenhum produto com esse filtro.</div>`;
+  $("sToggleAll").textContent = list.length && list.every(p=>openStock.has(p.id)) ? "Fechar todos" : "Abrir todos";
+}
+["sSearch","sCat","sFilter","sSort"].forEach(id=>$(id).addEventListener(id==="sSearch"?"input":"change", renderStock));
+$("sLowLimit").onchange = ()=>{ LOW = Math.max(0, parseInt($("sLowLimit").value)||0); try{ localStorage.setItem("udm_low_limit", LOW); }catch(e){} renderAll(); };
+$("sToggleAll").onclick = ()=>{
+  const ids = [...document.querySelectorAll("#sList .sp")].map(d=>+d.dataset.pid), allOpen = ids.every(id=>openStock.has(id));
+  ids.forEach(id=>allOpen?openStock.delete(id):openStock.add(id)); renderStock();
 };
-$("sRows").onkeydown = e=>{ if(e.key==="Enter" && e.target.dataset.sv){ document.querySelector(`[data-save="${e.target.dataset.sv}"]`).click(); } };
+$("sList").addEventListener("toggle", e=>{ const d=e.target.closest(".sp"); if(!d) return; d.open?openStock.add(+d.dataset.pid):openStock.delete(+d.dataset.pid); $("sToggleAll").textContent = [...document.querySelectorAll("#sList .sp")].every(x=>x.open) ? "Fechar todos" : "Abrir todos"; }, true);
+$("sList").addEventListener("input", e=>{
+  const t = e.target; if(!t.dataset.sv) return;
+  const vid = +t.dataset.sv, v = products.flatMap(p=>p.variants).find(v=>v.id===vid), val = Math.max(0, parseInt(t.value)||0);
+  if(val===v.stock) delete stockDirty[vid]; else stockDirty[vid] = val;
+  t.classList.toggle("dirty", vid in stockDirty); t.classList.toggle("out", val===0); t.classList.toggle("low", val>0&&val<=LOW);
+  const d = t.closest(".sp"), dirty = (products.find(p=>p.id===+d.dataset.pid).variants||[]).some(v=>v.id in stockDirty);
+  d.classList.toggle("is-dirty", dirty); d.querySelector("[data-savep]").disabled = !dirty; d.querySelector("[data-undo]").disabled = !dirty;
+});
+$("sList").addEventListener("keydown", e=>{ if(e.key==="Enter" && e.target.dataset.sv){ e.preventDefault(); e.target.closest(".sp").querySelector("[data-savep]").click(); } });
+$("sList").addEventListener("click", async e=>{
+  const b = e.target.closest("button"); if(!b) return;
+  const pid = +(b.dataset.savep||b.dataset.undo||b.dataset.all||b.dataset.editP||0), p = products.find(p=>p.id===pid); if(!p) return;
+  if(b.dataset.editP){ openProduct(p); return; }
+  if(b.dataset.undo){ p.variants.forEach(v=>delete stockDirty[v.id]); renderStock(); return; }
+  if(b.dataset.all){ const d=+b.dataset.d; p.variants.forEach(v=>{ const cur = v.id in stockDirty ? stockDirty[v.id] : v.stock, n = Math.max(0,cur+d); if(n===v.stock) delete stockDirty[v.id]; else stockDirty[v.id]=n; }); renderStock(); return; }
+  if(b.dataset.savep){
+    const changes = p.variants.filter(v=>v.id in stockDirty);
+    b.disabled = true; b.textContent = "Salvando…";
+    try{ for(const v of changes){ await API.setStock(v.id, stockDirty[v.id]); delete stockDirty[v.id]; } UDM.toast(`Estoque de ${p.name} salvo ✓`); await reload(); }
+    catch(err){ UDM.toast(err.message); b.disabled=false; b.textContent="Salvar estoque"; }
+  }
+});
+window.addEventListener("beforeunload", e=>{ if(Object.keys(stockDirty).length){ e.preventDefault(); e.returnValue = ""; } });
+document.addEventListener("click", e=>{ const a = e.target.closest("[data-open]"); if(a){ openStock.add(+a.dataset.open); $("sFilter").value="alert"; setTimeout(()=>{ renderStock(); document.querySelector(`#sList [data-pid="${a.dataset.open}"]`)?.scrollIntoView({block:"center"}); },0); } });
 
 // ===== Pedidos =====
-$("oFilter").innerHTML += API.STATUSES.map(s=>`<option value="${s.id}">${s.label}</option>`).join("");
+let oStatus = "all";
+$("oChips").onclick = e=>{ const b=e.target.closest("[data-st]"); if(b){ oStatus=b.dataset.st; renderOrders(); } };
+// Mensagem pronta para avisar o cliente no WhatsApp, conforme a etapa do pedido
+const SITE = location.origin + location.pathname.replace(/[^/]*$/,"");
+function waText(o){
+  const nome = String(o.customer_name||"").split(" ")[0], P = `pedido #${o.id}`, D = UDM.settings.delivery;
+  const eta = o.delivery_eta ? ` Previsão: ${o.delivery_eta}.` : "";
+  const t = {
+    novo: `Olá, ${nome}! Recebemos seu ${P} no Universo da Mari 💖 Já já confirmamos o pagamento.`,
+    pago: `Olá, ${nome}! O pagamento do seu ${P} foi confirmado ✅ Já vamos separar seus produtos.`,
+    separando: `Olá, ${nome}! Estamos separando e embalando seu ${P} 📦${eta}`,
+    enviado: `Olá, ${nome}! Seu ${P} saiu para entrega 🛵${eta} Fique de olho, logo chegamos!`,
+    pronto: `Olá, ${nome}! Seu ${P} está pronto para retirada 🏬${D.pickup.address?` Endereço: ${D.pickup.address}.`:""}${D.pickup.hours?` Horário: ${D.pickup.hours}.`:""}`,
+    entregue: `Olá, ${nome}! Seu ${P} foi entregue 💖 Obrigada pela compra! Qualquer coisa é só chamar.`,
+    cancelado: `Olá, ${nome}! Seu ${P} foi cancelado. Se tiver qualquer dúvida, estamos por aqui.`
+  }[o.status] || `Olá, ${nome}! Seu ${P} foi atualizado.`;
+  return t + (o.tracking_note ? `\n${o.tracking_note}` : "") + (o.status!=="cancelado" ? `\n\nAcompanhe aqui: ${SITE}conta` : "");
+}
 function orderCard(o){
-  const wa = String(o.phone||"").replace(/\D/g,"");
+  const wa = String(o.phone||"").replace(/\D/g,""), pick = o.delivery_method==="retirada";
+  const opts = [...API.stepsFor(o.delivery_method), API.STATUSES.find(s=>s.id==="cancelado")];
+  if(!opts.some(s=>s.id===o.status)) opts.unshift(API.STATUSES.find(s=>s.id===o.status) || {id:o.status, label:o.status});
   return `<div class="order">
     <div class="oh"><b>Pedido #${o.id} · ${esc(o.customer_name||"")}</b><span class="status ${esc(o.status)}">${esc(STATUS[o.status]||o.status)}</span></div>
     <div class="muted" style="font-size:.88rem">${fmtDate(o.created_at)} · ${esc(o.payment||"")} · ${esc(o.phone||"")}${o.cpf?` · CPF ${esc(o.cpf)}`:""}</div>
+    <div style="margin:6px 0"><span class="cp-tag">${pick?"🏬 Retirada na loja":`🛵 Entrega${o.delivery_zone?` · ${esc(o.delivery_zone)}`:""}${Number(o.shipping)>0?` · ${brl(o.shipping)}`:" · frete grátis"}`}</span></div>
     <div style="font-size:.9rem;margin:6px 0">${(o.items||[]).map(i=>`${i.qty}x ${esc(i.name)} (${esc(i.size)})`).join(" · ")}</div>
     <div class="muted" style="font-size:.85rem">${esc(o.address||"")} — ${esc(o.city||"")}/${esc(o.state||"")} — CEP ${esc(o.cep||"")}${o.notes?`<br>Obs.: ${esc(o.notes)}`:""}</div>
     <div class="row" style="margin-top:8px;align-items:center;flex-wrap:wrap">
-      <b>Total ${brl(o.total)}</b>
+      <b>Total ${brl(o.total)}${o.coupon_code?` <span class="cp-tag">🎟️ ${esc(o.coupon_code)}${Number(o.discount)>0?` − ${brl(o.discount)}`:""}</span>`:""}</b>
       <span style="display:flex;gap:8px;flex-wrap:wrap">
-        ${wa?`<a class="btn ghost sm" target="_blank" rel="noopener" href="https://wa.me/${wa.length<=11?"55"+wa:wa}">WhatsApp</a>`:""}
-        <select data-status="${o.id}" style="width:auto;padding:6px 8px">${API.STATUSES.map(s=>`<option value="${s.id}" ${s.id===o.status?"selected":""}>${s.label}</option>`).join("")}</select>
-      </span></div></div>`;
+        ${wa?`<a class="btn ghost sm" target="_blank" rel="noopener" title="Abre o WhatsApp com a mensagem da etapa atual" href="https://wa.me/${wa.length<=11?"55"+wa:wa}?text=${encodeURIComponent(waText(o))}">💬 Avisar cliente</a>`:""}
+        <select data-status="${o.id}" style="width:auto;padding:6px 8px" aria-label="Etapa do pedido">${opts.map(s=>`<option value="${s.id}" ${s.id===o.status?"selected":""}>${s.label}</option>`).join("")}</select>
+      </span></div>
+    <details class="otrack"><summary class="muted" style="cursor:pointer;font-size:.88rem;margin-top:6px">✏️ Previsão e recado para o cliente${o.delivery_eta||o.tracking_note?` · <b>${esc([o.delivery_eta,o.tracking_note].filter(Boolean).join(" · "))}</b>`:""}</summary>
+      <div class="fgrid" style="margin-top:8px">
+        <label class="f">Previsão de ${pick?"retirada":"entrega"}<input data-eta="${o.id}" value="${esc(o.delivery_eta||"")}" placeholder="Ex.: hoje até 18h" maxlength="80"></label>
+        <label class="f">Recado (aparece em “Meus pedidos”)<input data-note="${o.id}" value="${esc(o.tracking_note||"")}" placeholder="Ex.: o entregador é o João, moto vermelha" maxlength="200"></label>
+      </div>
+      <button type="button" class="btn sm" data-savetrack="${o.id}" style="margin-top:8px">Salvar</button>
+    </details></div>`;
 }
 function renderOrders(){
-  const q = norm($("oSearch").value), f = $("oFilter").value;
+  const q = norm($("oSearch").value), f = oStatus;
+  $("oChips").innerHTML = [{id:"all",label:"Todos"}, ...API.STATUSES].map(st=>{ const n = st.id==="all"?orders.length:orders.filter(o=>o.status===st.id).length;
+    return `<button class="chip" data-st="${st.id}" aria-pressed="${f===st.id}">${st.label} <span class="cnt">${n}</span></button>`; }).join("");
   const list = orders.filter(o=>(f==="all"||o.status===f) && (!q || norm(`${o.id} ${o.customer_name} ${o.phone} ${o.email||""}`).includes(q)));
   $("oList").innerHTML = list.map(orderCard).join("") || `<div class="empty">Nenhum pedido.</div>`;
 }
-$("oSearch").oninput = renderOrders; $("oFilter").onchange = renderOrders;
+$("oSearch").oninput = renderOrders;
 document.addEventListener("change", async e=>{
   const s = e.target.closest("[data-status]"); if(!s) return;
   try{ await API.setOrderStatus(+s.dataset.status, s.value); UDM.toast(`Pedido #${s.dataset.status}: ${STATUS[s.value]}`); await reload(); }
   catch(err){ UDM.toast(err.message); await reload(); }
 });
 
+document.addEventListener("click", async e=>{
+  const b = e.target.closest("[data-savetrack]"); if(!b) return;
+  const id = +b.dataset.savetrack, card = b.closest(".order"); b.disabled = true;
+  try{ await API.updateOrder(id, {delivery_eta: card.querySelector("[data-eta]").value.trim() || null, tracking_note: card.querySelector("[data-note]").value.trim() || null});
+    UDM.toast(`Pedido #${id}: informações salvas ✓`); await reload(); }
+  catch(err){ UDM.toast(err.message); b.disabled = false; }
+});
+
+// ===== Entregas =====
+let zones = [];
+function renderZones(){
+  $("dZones").innerHTML = zones.map((z,i)=>`<div class="zone-row">
+    <input data-z="${i}" data-zf="name" value="${esc(z.name||"")}" placeholder="Nome do bairro" aria-label="Bairro">
+    <input data-z="${i}" data-zf="fee" type="number" min="0" step="0.01" value="${z.fee??""}" placeholder="0,00" aria-label="Taxa">
+    <input data-z="${i}" data-zf="eta" value="${esc(z.eta||"")}" placeholder="Ex.: no mesmo dia" aria-label="Prazo">
+    <button type="button" class="rm" data-zdel="${i}" aria-label="Remover bairro">✕</button></div>`).join("") || `<p class="muted" style="margin:0 0 10px">Nenhum bairro cadastrado ainda.</p>`;
+}
+function fillDelivery(S){
+  const D = API.mergeSettings(S).delivery;
+  $("dCity").value = D.city||""; $("dState").value = D.state||""; $("dOnlyLocal").checked = D.only_local!==false;
+  zones = JSON.parse(JSON.stringify(D.zones)); renderZones();
+  $("dOtherFee").value = D.other_fee??""; $("dOtherEta").value = D.other_eta||""; $("dFree").value = Number(D.free_above)||"";
+  $("dPickup").checked = !!D.pickup.enabled; $("dPickAddr").value = D.pickup.address||""; $("dPickHours").value = D.pickup.hours||"";
+}
+$("dZones").addEventListener("input", e=>{ const t = e.target; if(t.dataset.z) zones[+t.dataset.z][t.dataset.zf] = t.dataset.zf==="fee" ? (t.value===""?"":Number(t.value)) : t.value; });
+$("dZones").addEventListener("click", e=>{ const b = e.target.closest("[data-zdel]"); if(b){ zones.splice(+b.dataset.zdel,1); renderZones(); } });
+$("dAddZone").onclick = ()=>{ zones.push({name:"", fee:"", eta:""}); renderZones(); const r = $("dZones").querySelectorAll(".zone-row"); r[r.length-1].querySelector("input").focus(); };
+$("dForm").onsubmit = async e=>{
+  e.preventDefault();
+  const err = m => { $("dMsg").className="msg err"; $("dMsg").textContent = m; };
+  const list = zones.filter(z=>String(z.name||"").trim()).map(z=>({name:z.name.trim(), fee:Number(z.fee)||0, eta:String(z.eta||"").trim()}));
+  const seen = new Set(); for(const z of list){ const k = norm(z.name); if(seen.has(k)) return err(`O bairro “${z.name}” está repetido.`); seen.add(k); if(z.fee<0) return err("A taxa não pode ser negativa."); }
+  const other = $("dOtherFee").value;
+  const delivery = {city:$("dCity").value.trim(), state:$("dState").value.trim().toUpperCase(), only_local:$("dOnlyLocal").checked, zones:list,
+    other_fee: other==="" ? "" : Math.max(0, Number(other)), other_eta:$("dOtherEta").value.trim(), free_above: Math.max(0, Number($("dFree").value)||0),
+    pickup:{enabled:$("dPickup").checked, address:$("dPickAddr").value.trim(), hours:$("dPickHours").value.trim()}};
+  if(list.length && delivery.only_local && !delivery.city) return err("Informe a cidade atendida (ou desmarque “Vender só para essa cidade”).");
+  if(delivery.pickup.enabled && !delivery.pickup.address) return err("Informe o endereço para retirada.");
+  $("dSave").disabled = true; $("dMsg").className="msg ok"; $("dMsg").textContent="Salvando…";
+  try{ const data = {...UDM.settings, delivery}; await API.saveSettings(data); UDM.setSettings(data); fillDelivery(UDM.settings); renderDelivStats();
+    $("dMsg").textContent = "Entregas salvas ✓ O checkout já usa as novas regras."; UDM.toast("Entregas salvas ✓"); }
+  catch(er){ err(er.message); }
+  $("dSave").disabled = false;
+};
+function renderDelivStats(){
+  const open = orders.filter(o=>!["entregue","cancelado"].includes(o.status));
+  const n = st => open.filter(o=>o.status===st).length;
+  const route = open.filter(o=>o.status==="enviado").length, ready = open.filter(o=>o.status==="pronto").length;
+  $("dStats").innerHTML = [
+    [n("novo")+n("pago"), "para separar", "orders"], [n("separando"), "em separação", "orders"],
+    [route, "saíram para entrega", "orders"], [ready, "prontos para retirada", "orders"], [UDM.settings.delivery.zones.length, "bairros atendidos"]
+  ].map(([v,l,go])=>`<${go?`a href="#${TAB_HASH[go]}" data-go="${go}"`:"div"} class="stat"><b>${v}</b><span>${l}</span></${go?"a":"div"}>`).join("");
+}
+
 // ===== Clientes =====
 function renderCustomers(){
   const q = norm($("cSearch").value);
   $("cRows").innerHTML = customers.filter(c=>!q||norm(`${c.name} ${c.email||""} ${c.phone} ${c.cpf||""}`).includes(q)).map(c=>{
     const os = orders.filter(o=>o.user_id===c.id && o.status!=="cancelado");
-    return `<tr><td><b>${esc(c.name||"—")}</b>${c.is_admin?" <span class='status'>admin</span>":""}</td><td>${esc(c.email||"")}</td><td>${esc(c.phone||"")}</td><td>${esc(c.cpf||"")}</td><td>${esc(c.gender||"")}</td>
+    return `<tr><td><b>${esc(c.name||"—")}</b>${c.is_admin?" <span class='status'>admin</span>":""}</td><td>${esc(c.email||"")}</td><td>${esc(c.phone||"")}</td><td>${esc(c.cpf||"")}</td><td>${c.birth_date?new Date(c.birth_date+"T12:00:00").toLocaleDateString("pt-BR"):""}${isBirthday(c)?" 🎂":""}</td><td>${esc(c.gender||"")}</td>
       <td>${esc(c.city||"")}${c.state?"/"+esc(c.state):""}</td><td>${os.length}</td><td>${brl(os.reduce((a,o)=>a+Number(o.total),0))}</td>
       <td>${c.created_at?new Date(c.created_at).toLocaleDateString("pt-BR"):""}</td></tr>`;
-  }).join("") || `<tr><td colspan="9" class="muted">Nenhum cliente.</td></tr>`;
+  }).join("") || `<tr><td colspan="10" class="muted">Nenhum cliente.</td></tr>`;
 }
 $("cSearch").oninput = renderCustomers;
+function isBirthday(c){ if(!c.birth_date) return false; const t=new Date(); return c.birth_date.slice(5)===`${String(t.getMonth()+1).padStart(2,"0")}-${String(t.getDate()).padStart(2,"0")}`; }
+
+// ===== Cupons =====
+let coupons = [], editingCoupon = null;
+const couponDesc = c => c.type==="percent" ? `${Number(c.value)}%` : c.type==="fixed" ? brl(c.value) : "Frete grátis";
+function couponState(c){
+  const now = new Date().toISOString();
+  if(!c.active) return ["Pausado","cancelado"];
+  if(c.expires_at && now > c.expires_at) return ["Expirado","cancelado"];
+  if(c.starts_at && now < c.starts_at) return ["Agendado","novo"];
+  if(c.max_uses && c.uses >= c.max_uses) return ["Esgotado","cancelado"];
+  return ["Ativo","entregue"];
+}
+const dOnly = iso => iso ? new Date(iso).toLocaleDateString("pt-BR") : "";
+function renderCoupons(){
+  const q = norm($("kSearch").value);
+  $("kRows").innerHTML = coupons.filter(c=>!q||norm(c.code+" "+(c.description||"")).includes(q)).map(c=>{
+    const [lbl,cls] = couponState(c);
+    return `<tr><td><b class="ccode">${esc(c.code)}</b>${c.description?`<br><small class="muted">${esc(c.description)}</small>`:""}</td>
+      <td>${couponDesc(c)}</td><td>${Number(c.min_subtotal)>0?brl(c.min_subtotal):"—"}</td>
+      <td>${c.uses}${c.max_uses?` / ${c.max_uses}`:""}${c.once_per_customer?` <small class="muted">(1 por cliente)</small>`:""}</td>
+      <td>${c.starts_at||c.expires_at?`${c.starts_at?dOnly(c.starts_at):"…"} até ${c.expires_at?dOnly(c.expires_at):"sem fim"}`:"Sem prazo"}</td>
+      <td><span class="status ${cls}">${lbl}</span></td><td><button class="btn ghost sm" data-kedit="${c.id}">Editar</button></td></tr>`;
+  }).join("") || `<tr><td colspan="7" class="muted">Nenhum cupom ainda. Clique em “+ Novo cupom”.</td></tr>`;
+}
+async function loadCoupons(){ try{ coupons = await API.listCoupons(); }catch(err){ coupons = []; } renderCoupons(); }
+$("kSearch").oninput = renderCoupons;
+$("kRows").onclick = e=>{ const b=e.target.closest("[data-kedit]"); if(b) openCoupon(coupons.find(c=>c.id===+b.dataset.kedit)); };
+$("newCoupon").onclick = ()=>openCoupon(null);
+$("kmClose").onclick = UDM.closeOverlays;
+const toDateInput = iso => iso ? dayKey(iso) : "";
+function syncCouponType(){
+  const t = $("kmType").value; $("kmValueBox").hidden = t==="frete";
+  $("kmValueLbl").textContent = t==="percent" ? "Desconto (%)" : "Desconto (R$)"; $("kmValue").max = t==="percent" ? 100 : "";
+}
+$("kmType").onchange = syncCouponType;
+$("kmCode").oninput = ()=>{ $("kmCode").value = $("kmCode").value.toUpperCase().replace(/[^A-Z0-9_-]/g,""); };
+$("kmGen").onclick = ()=>{ const a="ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; $("kmCode").value = "MARI" + [...Array(5)].map(()=>a[Math.floor(Math.random()*a.length)]).join(""); };
+function openCoupon(c){
+  editingCoupon = c;
+  $("kmTitle").textContent = c ? "Editar cupom" : "Novo cupom";
+  $("kmCode").value = c?.code || ""; $("kmDesc").value = c?.description || ""; $("kmType").value = c?.type || "percent";
+  $("kmValue").value = c ? c.value : 10; $("kmMin").value = c ? c.min_subtotal : 0; $("kmMax").value = c?.max_uses || "";
+  $("kmStart").value = toDateInput(c?.starts_at); $("kmEnd").value = toDateInput(c?.expires_at);
+  $("kmOnce").checked = c ? c.once_per_customer : true; $("kmActive").checked = c ? c.active : true;
+  $("kmDelete").hidden = !c; $("kmMsg").textContent = ""; syncCouponType();
+  $("kModal").classList.add("on"); $("overlay").classList.add("on"); $("kmCode").focus();
+}
+$("kForm").onsubmit = async e=>{
+  e.preventDefault();
+  const type = $("kmType").value, value = type==="frete" ? 0 : Number($("kmValue").value);
+  const err = m => { $("kmMsg").className="msg err"; $("kmMsg").textContent=m; };
+  const code = $("kmCode").value.trim().toUpperCase();
+  if(code.length<3) return err("O código precisa ter pelo menos 3 letras ou números.");
+  if(type!=="frete" && !(value>0)) return err("Informe o valor do desconto.");
+  if(type==="percent" && value>100) return err("A porcentagem não pode passar de 100%.");
+  const start = $("kmStart").value, end = $("kmEnd").value;
+  if(start && end && end < start) return err("A data final é antes da inicial.");
+  const data = {id:editingCoupon?.id, code, description:$("kmDesc").value.trim(), type, value, min_subtotal:Number($("kmMin").value)||0,
+    max_uses:$("kmMax").value?parseInt($("kmMax").value):null, once_per_customer:$("kmOnce").checked, active:$("kmActive").checked,
+    starts_at: start ? new Date(start+"T00:00:00").toISOString() : null, expires_at: end ? new Date(end+"T23:59:59").toISOString() : null};
+  $("kmSave").disabled = true;
+  try{ await API.saveCoupon(data); UDM.closeOverlays(); UDM.toast("Cupom salvo ✓"); await loadCoupons(); }
+  catch(e2){ err(e2.message); }
+  $("kmSave").disabled = false;
+};
+$("kmDelete").onclick = async ()=>{
+  const b = $("kmDelete");
+  if(b.dataset.confirm!=="1"){ b.dataset.confirm="1"; b.textContent="Clique de novo para confirmar"; setTimeout(()=>{ b.dataset.confirm=""; b.textContent="Excluir cupom"; },4000); return; }
+  try{ await API.deleteCoupon(editingCoupon.id); UDM.closeOverlays(); UDM.toast("Cupom excluído"); await loadCoupons(); }
+  catch(e2){ $("kmMsg").className="msg err"; $("kmMsg").textContent=e2.message; }
+};
 
 // ===== Aparência da loja =====
 let look = null;
@@ -487,7 +877,7 @@ $("lookForm").addEventListener("click", e=>{
 $("lookForm").onsubmit = async e=>{
   e.preventDefault();
   const clean = arr => arr.filter(x => typeof x==="string" ? x.trim() : Object.entries(x).some(([k,v])=>k!=="icon" && String(v).trim()));
-  const data = {...look, promo:$("sPromo").value.trim(), hero_title:$("sHeroTitle").value.trim(), hero_text:$("sHeroText").value.trim(),
+  const data = {...look, delivery:UDM.settings.delivery, promo:$("sPromo").value.trim(), hero_title:$("sHeroTitle").value.trim(), hero_text:$("sHeroText").value.trim(),
     hero_button:$("sHeroBtn").value.trim(), footer_text:$("sFooterText").value.trim(), hours:$("sHours").value.trim(), instagram:$("sInsta").value.trim(),
     hero_perks:clean(look.hero_perks), perkbar:clean(look.perkbar), product_feats:clean(look.product_feats), payments:clean(look.payments).map(x=>x.trim())};
   $("lookSave").disabled = true; $("lookMsg").className="msg ok"; $("lookMsg").textContent="Salvando…";

@@ -20,10 +20,18 @@ const SIZE_SETS = {
   ml:   {label:"Volume",    sizes:["50 ml","100 ml"]},
   unico:{label:"Tamanho",   sizes:["Único"]}
 };
+// Etapas do pedido (o cliente acompanha em "Meus pedidos").
+// only: "entrega" ou "retirada" = etapa que só aparece para esse tipo de pedido.
 const STATUSES = [
-  {id:"novo",label:"Novo"},{id:"pago",label:"Pago"},{id:"enviado",label:"Enviado"},
-  {id:"entregue",label:"Entregue"},{id:"cancelado",label:"Cancelado"}
+  {id:"novo",      label:"Recebido",              icon:"📝", desc:"Recebemos seu pedido."},
+  {id:"pago",      label:"Confirmado",            icon:"✅", desc:"Pagamento confirmado."},
+  {id:"separando", label:"Em separação",          icon:"📦", desc:"Estamos separando e embalando seus produtos."},
+  {id:"enviado",   label:"Saiu para entrega",     icon:"🛵", desc:"Seu pedido está a caminho!", only:"entrega"},
+  {id:"pronto",    label:"Pronto para retirada",  icon:"🏬", desc:"Já pode vir buscar na loja.", only:"retirada"},
+  {id:"entregue",  label:"Entregue",              icon:"💖", desc:"Pedido entregue. Aproveite!"},
+  {id:"cancelado", label:"Cancelado",             icon:"✖️", desc:"Pedido cancelado."}
 ];
+const stepsFor = method => STATUSES.filter(s=>s.id!=="cancelado" && (!s.only || s.only===(method||"entrega")));
 
 // Produtos iniciais (os mesmos do supabase/schema.sql)
 const SEED = [
@@ -74,9 +82,42 @@ const DEFAULT_SETTINGS = {
   footer_text: "Roupas, calçados, lingerie, perfumes e acessórios escolhidos com carinho — tudo num só universo. 💖",
   hours: "Segunda a sábado\ndas 9h às 19h",
   payments: ["Pix", "Cartão", "Boleto"],
-  instagram: ""
+  instagram: "",
+  // Entregas locais (aba Entregas do admin). Sem bairros cadastrados vale o frete fixo de js/config.js.
+  delivery: {
+    city: "", state: "", only_local: true,
+    zones: [],               // [{name:"Centro", fee:5, eta:"no mesmo dia"}]
+    other_fee: "",           // vazio = não entrega em bairros fora da lista
+    other_eta: "",
+    free_above: 0,           // 0 = sem frete grátis por valor
+    pickup: {enabled: false, address: "", hours: ""}
+  }
 };
-const mergeSettings = d => ({...DEFAULT_SETTINGS, ...(d && typeof d === "object" ? d : {})});
+const mergeSettings = d => {
+  d = d && typeof d === "object" ? d : {};
+  const dl = d.delivery && typeof d.delivery === "object" ? d.delivery : {};
+  return {...DEFAULT_SETTINGS, ...d, delivery: {...DEFAULT_SETTINGS.delivery, ...dl,
+    zones: Array.isArray(dl.zones) ? dl.zones : [], pickup: {...DEFAULT_SETTINGS.delivery.pickup, ...(dl.pickup||{})}}};
+};
+
+// Calcula a entrega (mesma regra da função delivery_quote do schema.sql)
+const normTxt = t => String(t||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim().replace(/\s+/g," ").toLowerCase();
+const localDelivery = S => !!(S && S.delivery && S.delivery.zones && S.delivery.zones.length);
+function deliveryQuote(S, info, sub){
+  const cfg = mergeSettings(S).delivery, method = info.delivery_method==="retirada" ? "retirada" : "entrega";
+  if(method==="retirada"){
+    return cfg.pickup.enabled ? {ok:true, fee:0, zone:"Retirada na loja", eta:cfg.pickup.hours||null}
+                              : {ok:false, message:"A retirada na loja não está disponível."};
+  }
+  if(!cfg.zones.length) return {ok:true, fee: sub>=C.FRETE_GRATIS ? 0 : C.FRETE, zone:null, eta:null};
+  if(cfg.only_local!==false && cfg.city && normTxt(info.city)!==normTxt(cfg.city)) return {ok:false, message:`No momento entregamos apenas em ${cfg.city}.`};
+  let z = cfg.zones.find(z=>normTxt(z.name)===normTxt(info.neighborhood)), fee;
+  if(z) fee = Number(z.fee)||0;
+  else if(cfg.other_fee!=="" && cfg.other_fee!=null){ fee = Number(cfg.other_fee)||0; z = {name:"Outros bairros", eta:cfg.other_eta}; }
+  else return {ok:false, message:`Ainda não entregamos no bairro ${info.neighborhood||""}. Escolha retirar na loja ou fale com a gente no WhatsApp.`};
+  if(Number(cfg.free_above)>0 && sub>=Number(cfg.free_above)) fee = 0;
+  return {ok:true, fee, zone:z.name||null, eta:z.eta||null};
+}
 
 const round2 = n => Math.round(n*100)/100;
 const vLabel = v => v.color ? `${v.color} / ${v.size}` : v.size;
@@ -136,7 +177,7 @@ function supabaseApi(){
     },
     async signUp(email, password, fields={}){
       const back = location.origin + location.pathname.replace(/[^/]*$/,"") + "conta";
-      const d = ok(await sb.auth.signUp({email, password, options:{data:pick(fields, ["name","first_name","last_name","cpf","gender","phone","cep","street","number","complement","neighborhood","address","city","state"]), emailRedirectTo: back}}));
+      const d = ok(await sb.auth.signUp({email, password, options:{data:pick(fields, ["name","first_name","last_name","cpf","gender","birth_date","phone","cep","street","number","complement","neighborhood","address","city","state"]), emailRedirectTo: back}}));
       return {needsConfirm: !d.session};
     },
     async signIn(email, password){ ok(await sb.auth.signInWithPassword({email, password})); },
@@ -146,12 +187,19 @@ function supabaseApi(){
     },
     async updateProfile(fields){
       const {data:{session}} = await sb.auth.getSession();
-      const f = pick(fields, ["name","first_name","last_name","cpf","gender","phone","cep","street","number","complement","neighborhood","address","city","state"]);
+      const f = pick(fields, ["name","first_name","last_name","cpf","gender","birth_date","phone","cep","street","number","complement","neighborhood","address","city","state"]);
       ok(await sb.from("profiles").update(f).eq("id", session.user.id));
     },
-    async placeOrder(items, info){
-      return ok(await sb.rpc("place_order", {p_items:items, p_info:info}));
+    async placeOrder(items, info, coupon){
+      return ok(await sb.rpc("place_order", {p_items:items, p_info:info, p_coupon:coupon||null}));
     },
+    async checkCoupon(code, items){ return ok(await sb.rpc("check_coupon", {p_code:code, p_items:items})); },
+    async listCoupons(){ return ok(await sb.from("coupons").select("*").order("created_at",{ascending:false})); },
+    async saveCoupon(c){
+      const row = pick(c, ["code","description","type","value","min_subtotal","max_uses","once_per_customer","starts_at","expires_at","active"]);
+      if(c.id) ok(await sb.from("coupons").update(row).eq("id", c.id)); else ok(await sb.from("coupons").insert(row));
+    },
+    async deleteCoupon(id){ ok(await sb.from("coupons").delete().eq("id", id)); },
     async myOrders(){
       const {data:{session}} = await sb.auth.getSession();
       return ok(await sb.from("orders").select("*, items:order_items(*)").eq("user_id", session.user.id).order("created_at",{ascending:false}));
@@ -160,6 +208,7 @@ function supabaseApi(){
       return ok(await sb.from("orders").select("*, items:order_items(*)").order("created_at",{ascending:false}));
     },
     async setOrderStatus(id, status){ ok(await sb.from("orders").update({status}).eq("id", id)); },
+    async updateOrder(id, f){ ok(await sb.from("orders").update(pick(f, ["tracking_note","delivery_eta"])).eq("id", id)); },
     async adminCustomers(){
       return ok(await sb.from("profiles").select("*").order("created_at",{ascending:false}));
     },
@@ -179,7 +228,8 @@ function traduz(m){
     "Invalid login credentials":"E-mail ou senha incorretos.",
     "User already registered":"Este e-mail já está cadastrado.",
     "Email not confirmed":"Confirme seu e-mail antes de entrar (veja sua caixa de entrada).",
-    "Password should be at least 6 characters.":"A senha precisa ter pelo menos 6 caracteres."
+    "Password should be at least 6 characters.":"A senha precisa ter pelo menos 6 caracteres.",
+    'duplicate key value violates unique constraint "coupons_code_key"':"Já existe um cupom com esse código."
   };
   return map[m] || m;
 }
@@ -208,6 +258,18 @@ function demoApi(){
   const needAdmin = () => { const u=me(); if(!u||!u.is_admin) throw new Error("Acesso restrito ao administrador."); };
   const ordersWithItems = list => list.map(o=>({...clone(o), items: clone(db.items.filter(i=>i.order_id===o.id))})).sort((a,b)=>b.created_at.localeCompare(a.created_at));
   const strip = u => { const {password, ...r} = u; return clone(r); };
+  function couponEval(code, sub, uid){
+    const c = (db.coupons||[]).find(c=>c.code===String(code||"").trim().toUpperCase());
+    const now = new Date().toISOString();
+    if(!c || !c.active) return {ok:false, message:"Cupom inválido."};
+    if(c.starts_at && now < c.starts_at) return {ok:false, message:"Este cupom ainda não está valendo."};
+    if(c.expires_at && now > c.expires_at) return {ok:false, message:"Este cupom expirou."};
+    if(c.max_uses && c.uses >= c.max_uses) return {ok:false, message:"Este cupom já atingiu o limite de usos."};
+    if(sub < (c.min_subtotal||0)) return {ok:false, message:`Este cupom vale para compras a partir de R$ ${Number(c.min_subtotal).toFixed(2).replace(".",",")}.`};
+    if(c.once_per_customer && uid && db.orders.some(o=>o.user_id===uid && o.coupon_code===c.code && o.status!=="cancelado")) return {ok:false, message:"Você já usou este cupom."};
+    const discount = c.type==="percent" ? round2(sub*Math.min(c.value,100)/100) : c.type==="fixed" ? Math.min(c.value, sub) : 0;
+    return {ok:true, id:c.id, code:c.code, type:c.type, value:c.value, discount, free_shipping:c.type==="frete", description:c.description};
+  }
 
   return {
     mode:"demo",
@@ -244,7 +306,7 @@ function demoApi(){
       email = email.trim().toLowerCase();
       if(password.length<6) throw new Error("A senha precisa ter pelo menos 6 caracteres.");
       if(db.users.some(u=>u.email===email)) throw new Error("Este e-mail já está cadastrado.");
-      const u = {id:"u"+(++db.seq.user), email, password, ...pick(fields, ["name","first_name","last_name","cpf","gender","phone","cep","street","number","complement","neighborhood","address","city","state"]), is_admin:false, created_at:new Date().toISOString()};
+      const u = {id:"u"+(++db.seq.user), email, password, ...pick(fields, ["name","first_name","last_name","cpf","gender","birth_date","phone","cep","street","number","complement","neighborhood","address","city","state"]), is_admin:false, created_at:new Date().toISOString()};
       db.users.push(u); persist(); sess.set(u.id); return {needsConfirm:false};
     },
     async signIn(email, password){
@@ -253,8 +315,22 @@ function demoApi(){
     },
     async signOut(){ sess.set(null); },
     async resetPassword(){ throw new Error("No modo demonstração não há envio de e-mail."); },
-    async updateProfile(fields){ const u=me(); Object.assign(u, pick(fields, ["name","first_name","last_name","cpf","gender","phone","cep","street","number","complement","neighborhood","address","city","state"])); persist(); },
-    async placeOrder(items, info){
+    async updateProfile(fields){ const u=me(); Object.assign(u, pick(fields, ["name","first_name","last_name","cpf","gender","birth_date","phone","cep","street","number","complement","neighborhood","address","city","state"])); persist(); },
+    async checkCoupon(code, items){
+      const sub = items.reduce((a,it)=>{ const v=db.variants.find(v=>v.id===it.variant_id), p=v&&db.products.find(p=>p.id===v.product_id); return a+(p?p.price*it.qty:0); },0);
+      return {...couponEval(code, sub, me()?.id), subtotal:sub};
+    },
+    async listCoupons(){ needAdmin(); return clone(db.coupons||[]).sort((a,b)=>b.created_at.localeCompare(a.created_at)); },
+    async saveCoupon(c){
+      needAdmin(); db.coupons = db.coupons || []; db.seq.coupon = db.seq.coupon || 0;
+      if(db.coupons.some(x=>x.code===c.code && x.id!==c.id)) throw new Error("Já existe um cupom com esse código.");
+      const f = pick(c, ["code","description","type","value","min_subtotal","max_uses","once_per_customer","starts_at","expires_at","active"]);
+      if(c.id) Object.assign(db.coupons.find(x=>x.id===c.id), f);
+      else db.coupons.push({id:++db.seq.coupon, uses:0, created_at:new Date().toISOString(), ...f});
+      persist();
+    },
+    async deleteCoupon(id){ needAdmin(); db.coupons = (db.coupons||[]).filter(c=>c.id!==id); persist(); },
+    async placeOrder(items, info, coupon){
       const u = me(); if(!u) throw new Error("Faça login para finalizar o pedido.");
       if(!items.length) throw new Error("Sua sacola está vazia.");
       const lines = items.map(it=>{
@@ -264,11 +340,22 @@ function demoApi(){
         if(v.stock<it.qty) throw new Error(`Estoque insuficiente para ${p.name} (${vLabel(v)}): restam ${v.stock}.`);
         return {v,p,qty:it.qty};
       });
-      const o = {id:++db.seq.order, user_id:u.id, status:"novo", created_at:new Date().toISOString(), ...pick(info,["name","cpf","phone","cep","address","city","state","payment","notes"])};
+      const o = {id:++db.seq.order, user_id:u.id, status:"novo", created_at:new Date().toISOString(), ...pick(info,["name","cpf","phone","cep","address","neighborhood","city","state","payment","notes"])};
+      o.delivery_method = info.delivery_method==="retirada" ? "retirada" : "entrega";
       o.customer_name = info.name; delete o.name;
       let sub = 0;
       lines.forEach(({v,p,qty})=>{ v.stock-=qty; sub+=p.price*qty; db.items.push({id:++db.seq.item, order_id:o.id, product_id:p.id, variant_id:v.id, name:p.name, size:vLabel(v), price:p.price, qty}); });
-      o.subtotal=round2(sub); o.shipping=shippingFor(sub); o.total=round2(sub+o.shipping); o.email=u.email;
+      const dq = deliveryQuote(db.settings, info, sub);
+      if(!dq.ok){ lines.forEach(({v,qty})=>{ v.stock+=qty; }); db.items = db.items.filter(i=>i.order_id!==o.id); throw new Error(dq.message); }
+      o.subtotal=round2(sub); o.shipping=dq.fee; o.delivery_zone=dq.zone; o.delivery_eta=dq.eta; o.discount=0; o.coupon_code=null;
+      o.status_history=[{status:"novo", at:o.created_at}];
+      if(coupon && coupon.trim()){
+        const cp = couponEval(coupon, sub, u.id);
+        if(!cp.ok){ lines.forEach(({v,qty})=>{ v.stock+=qty; }); db.items = db.items.filter(i=>i.order_id!==o.id); throw new Error(cp.message); }
+        o.discount = cp.discount; o.coupon_code = cp.code; if(cp.free_shipping) o.shipping = 0;
+        db.coupons.find(c=>c.id===cp.id).uses++;
+      }
+      o.total=round2(sub-o.discount+o.shipping); o.email=u.email;
       db.orders.push(o); persist(); return clone(o);
     },
     async myOrders(){ const u=me(); return ordersWithItems(db.orders.filter(o=>o.user_id===u.id)); },
@@ -276,10 +363,15 @@ function demoApi(){
     async setOrderStatus(id, status){
       needAdmin(); const o=db.orders.find(o=>o.id===id);
       const its = db.items.filter(i=>i.order_id===id);
+      const cp = (db.coupons||[]).find(c=>o.coupon_code && c.code===o.coupon_code);
+      if(cp && status==="cancelado" && o.status!=="cancelado") cp.uses = Math.max(0, cp.uses-1);
+      if(cp && o.status==="cancelado" && status!=="cancelado") cp.uses++;
       if(status==="cancelado" && o.status!=="cancelado") its.forEach(i=>{ const v=db.variants.find(v=>v.id===i.variant_id); if(v) v.stock+=i.qty; });
       if(o.status==="cancelado" && status!=="cancelado") its.forEach(i=>{ const v=db.variants.find(v=>v.id===i.variant_id); if(v){ if(v.stock<i.qty) throw new Error("Estoque insuficiente para reativar o pedido."); v.stock-=i.qty; } });
+      if(o.status!==status) (o.status_history = o.status_history||[]).push({status, at:new Date().toISOString()});
       o.status=status; persist();
     },
+    async updateOrder(id, f){ needAdmin(); Object.assign(db.orders.find(o=>o.id===id), pick(f, ["tracking_note","delivery_eta"])); persist(); },
     async adminCustomers(){ needAdmin(); return db.users.map(strip).sort((a,b)=>b.created_at.localeCompare(a.created_at)); },
     async getSettings(){ return mergeSettings(clone(db.settings||{})); },
     async saveSettings(data){ needAdmin(); db.settings = clone(data); persist(); },
@@ -289,5 +381,5 @@ function demoApi(){
 
 const configured = C.SUPABASE_URL && C.SUPABASE_ANON_KEY && window.supabase;
 window.API = configured ? supabaseApi() : demoApi();
-Object.assign(window.API, {CATEGORIES, SIZE_SETS, STATUSES, SEED, shippingFor, vLabel, DEFAULT_SETTINGS, mergeSettings});
+Object.assign(window.API, {CATEGORIES, SIZE_SETS, STATUSES, stepsFor, SEED, shippingFor, vLabel, DEFAULT_SETTINGS, mergeSettings, deliveryQuote, localDelivery});
 })();

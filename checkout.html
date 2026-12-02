@@ -29,12 +29,20 @@ async function boot(){
   if(!user){ location.href = "conta?next=checkout"; return; }
   const lines = UDM.cartLines();
   if(!lines.length){ $("box").innerHTML = `<div class="empty">Sua sacola está vazia.<br><a class="btn" style="margin-top:14px" href="./">Ir às compras</a></div>`; return; }
-  const {sub, frete, total} = UDM.cartTotals();
+  const {sub} = UDM.cartTotals();
+  const S = await API.getSettings().catch(()=>UDM.settings), D = S.delivery;
+  const local = API.localDelivery(S), pickup = D.pickup.enabled;
   $("box").innerHTML = `<div class="cols">
     <form class="panel" id="form">
       <h3 style="margin-top:0">👤 Seus dados</h3>
       <div id="coPerson"></div>
-      <h3>📍 Endereço de entrega</h3>
+      ${local||pickup?`<h3>🛵 Como você quer receber?</h3>
+      <div class="dmethod" id="dMethod">
+        <label><input type="radio" name="dm" value="entrega" checked><span><b>Entrega</b><small>${local?`Levamos até você${D.city?` em ${esc(D.city)}`:""}. Frete pelo bairro.`:"Enviamos para o seu endereço."}</small></span></label>
+        <label class="${pickup?"":"off"}"><input type="radio" name="dm" value="retirada" ${pickup?"":"disabled"}><span><b>Retirar na loja</b><small>${pickup?`Grátis${D.pickup.address?` · ${esc(D.pickup.address)}`:""}${D.pickup.hours?` · ${esc(D.pickup.hours)}`:""}`:"Indisponível no momento"}</small></span></label>
+      </div>`:""}
+      <h3 id="addrTitle">📍 Endereço de entrega</h3>
+      <div class="shipnote" id="shipNote" hidden></div>
       <div id="coAddress"></div>
       <h3>Pagamento</h3>
       <div class="fgrid">
@@ -44,38 +52,94 @@ async function boot(){
       <p class="muted" style="font-size:.88rem">Depois de confirmar, você fala com a gente pelo WhatsApp para combinar o pagamento e a entrega.</p>
       <label class="f">Observações (opcional)<textarea id="notes" placeholder="Ex.: presente, horário para entrega…"></textarea></label>
       <div class="msg" id="msg"></div>
-      <button class="btn green block" id="confirm" style="margin-top:8px">Confirmar pedido · ${brl(total)}</button>
+      <button class="btn green block" id="confirm" style="margin-top:8px">Confirmar pedido</button>
     </form>
     <aside class="panel">
       <h3 style="margin-top:0">Resumo</h3>
       ${lines.map(({qty,v,p})=>`<div class="it" style="grid-template-columns:52px 1fr auto"><div class="mini" style="width:52px;height:52px;background:${picBg(p,v.image_url)}">${pic(p,v.image_url)}</div>
         <div><h4>${esc(p.name)}</h4><small>${esc(UDM.vLabel(v))} · ${qty}x</small></div><b>${brl(p.price*qty)}</b></div>`).join("")}
+      <div class="coupon">
+        <label class="f" for="cpCode">Cupom de desconto</label>
+        <div class="coupon-row"><input id="cpCode" placeholder="Digite o código" autocomplete="off" style="text-transform:uppercase"><button type="button" class="btn dark sm" id="cpApply">Aplicar</button></div>
+        <div class="msg" id="cpMsg"></div>
+      </div>
       <div class="df" style="padding:14px 0 0;border:0">
         <div class="row"><span>Subtotal</span><span>${brl(sub)}</span></div>
-        <div class="row"><span>Frete</span><span>${frete===0?"Grátis 🎉":brl(frete)}</span></div>
-        <div class="row total"><span>Total</span><span>${brl(total)}</span></div>
+        <div class="row" id="discRow" hidden><span id="discLbl">Desconto</span><span id="discVal" style="color:var(--green);font-weight:800"></span></div>
+        <div class="row"><span id="shipLbl">Frete</span><span id="shipVal">—</span></div>
+        <div class="row total"><span>Total</span><span id="totVal">${brl(sub)}</span></div>
       </div>
     </aside></div>`;
+
+  // Cupom
+  let coupon = null;
+  const items = () => UDM.Cart.get().map(i=>({variant_id:i.variant_id, qty:i.qty}));
+  // Entrega: calcula o frete pelo bairro/cidade digitados (o servidor confere de novo ao fechar o pedido)
+  const method = () => (document.querySelector("[name=dm]:checked")||{value:"entrega"}).value;
+  const addr = k => ($("form").querySelector(`[data-pf="${k}"]`)||{value:""}).value;
+  let quote = {ok:true, fee:0};
+  function requote(){
+    const m = method();
+    quote = API.deliveryQuote(S, {delivery_method:m, neighborhood:addr("neighborhood"), city:addr("city")}, sub);
+    $("addrTitle").textContent = m==="retirada" ? "📍 Seu endereço (para cadastro)" : "📍 Endereço de entrega";
+    const n = $("shipNote");
+    if(m==="retirada"){ n.hidden=false; n.className="shipnote"; n.innerHTML = `🏬 <b>Retirada na loja</b>${D.pickup.address?`: ${esc(D.pickup.address)}`:""}${D.pickup.hours?`<br>Horário: ${esc(D.pickup.hours)}`:""}<br>Avisamos você quando o pedido estiver pronto.`; }
+    else if(!local){ n.hidden = true; }
+    else if(!addr("neighborhood") || !addr("city")){ n.hidden=false; n.className="shipnote"; n.textContent = "Preencha o CEP ou o bairro para calcular o frete."; }
+    else if(!quote.ok){ n.hidden=false; n.className="shipnote err"; n.textContent = quote.message; }
+    else { n.hidden=false; n.className="shipnote"; n.innerHTML = `🛵 Entrega em <b>${esc(quote.zone)}</b>: ${quote.fee>0?brl(quote.fee):"grátis"}${quote.eta?` · prazo: ${esc(quote.eta)}`:""}${Number(D.free_above)>0&&quote.fee>0?`<br><small>Frete grátis em compras a partir de ${brl(D.free_above)}.</small>`:""}`; }
+    paintTotals();
+  }
+  function paintTotals(){
+    const known = method()==="retirada" || !local || (quote.ok && addr("neighborhood") && addr("city"));
+    const d = coupon ? Number(coupon.discount) : 0, ship = !quote.ok || !known ? 0 : (coupon && coupon.free_shipping ? 0 : quote.fee), t = sub - d + ship;
+    $("shipLbl").textContent = method()==="retirada" ? "Retirada na loja" : "Frete";
+    $("confirm").disabled = !quote.ok;
+    $("discRow").hidden = !coupon; if(coupon){ $("discLbl").textContent = `Cupom ${coupon.code}`; $("discVal").textContent = coupon.free_shipping ? "Frete grátis" : "− " + brl(d); }
+    $("shipVal").textContent = !quote.ok ? "indisponível" : !known ? "informe o bairro" : ship===0 ? "Grátis 🎉" : brl(ship); $("totVal").textContent = brl(t);
+    $("confirm").textContent = `Confirmar pedido · ${brl(t)}`;
+  }
+  async function applyCoupon(code){
+    code = code.trim().toUpperCase(); if(!code){ coupon=null; paintTotals(); $("cpMsg").textContent=""; return; }
+    $("cpMsg").className="msg ok"; $("cpMsg").textContent="Conferindo cupom…";
+    try{
+      const r = await API.checkCoupon(code, items());
+      if(!r.ok){ coupon=null; $("cpMsg").className="msg err"; $("cpMsg").textContent=r.message; }
+      else { coupon=r; $("cpMsg").className="msg ok"; $("cpMsg").textContent = `✓ Cupom aplicado${r.free_shipping?": frete grátis":`: − ${brl(r.discount)}`}${r.description?` (${r.description})`:""}`; $("cpApply").textContent="Remover"; }
+    }catch(err){ coupon=null; $("cpMsg").className="msg err"; $("cpMsg").textContent=err.message; }
+    paintTotals();
+  }
+  $("cpApply").onclick = ()=>{ if(coupon){ coupon=null; $("cpCode").value=""; $("cpApply").textContent="Aplicar"; $("cpMsg").textContent=""; paintTotals(); } else applyCoupon($("cpCode").value); };
+  $("cpCode").addEventListener("keydown", e=>{ if(e.key==="Enter"){ e.preventDefault(); $("cpApply").click(); } });
 
   $("coPerson").innerHTML = UDM.PF.html(user, ["person"]);
   $("coAddress").innerHTML = UDM.PF.html(user, ["address"]);
   UDM.PF.bind($("form"));
+  if(local){ // sugere os bairros atendidos
+    const nb = $("form").querySelector('[data-pf="neighborhood"]');
+    nb.setAttribute("list","zoneList"); nb.insertAdjacentHTML("afterend", `<datalist id="zoneList">${D.zones.map(z=>`<option value="${esc(z.name)}">`).join("")}</datalist>`);
+  }
+  $("form").addEventListener("input", e=>{ if(e.target.matches('[data-pf="neighborhood"],[data-pf="city"],[name=dm]')) requote(); });
+  $("form").addEventListener("change", e=>{ if(e.target.matches('[name=dm],[data-pf="state"]')) requote(); });
+  $("form").addEventListener("pf:address", requote);
+  requote();
   $("form").onsubmit = async e=>{
     e.preventDefault();
     let f; try{ f = UDM.PF.read($("form")); }catch(err){ $("msg").className="msg err"; $("msg").textContent = err.message; return; }
-    const info = {...f, payment:$("payment").value, notes:$("notes").value.trim()};
+    const info = {...f, delivery_method:method(), payment:$("payment").value, notes:$("notes").value.trim()};
+    requote(); if(!quote.ok){ $("msg").className="msg err"; $("msg").textContent = quote.message; return; }
     $("confirm").disabled = true; $("msg").className="msg ok"; $("msg").textContent = "Enviando pedido…";
     try{
       API.updateProfile(info).catch(()=>{});
-      const order = await API.placeOrder(UDM.Cart.get().map(i=>({variant_id:i.variant_id, qty:i.qty})), info);
+      const order = await API.placeOrder(items(), info, coupon ? coupon.code : null);
       const text = `Olá, Universo da Mari! Acabei de fazer o pedido #${order.id} 💖\n\n` +
         UDM.cartLines().map(({qty,v,p})=>`• ${qty}x ${p.name} (${UDM.vLabel(v)}) — ${brl(p.price*qty)}`).join("\n") +
-        `\n\nFrete: ${order.shipping>0?brl(order.shipping):"Grátis"}\nTotal: ${brl(order.total)}\nPagamento: ${info.payment}\n\n` +
-        `Entrega: ${info.name} (CPF ${info.cpf})\n${info.address} — ${info.city}/${info.state} — CEP ${info.cep}\nTel: ${info.phone}` + (info.notes?`\nObs.: ${info.notes}`:"");
+        (Number(order.discount)>0?`\n\nCupom ${order.coupon_code}: − ${brl(order.discount)}`:(order.coupon_code?`\n\nCupom ${order.coupon_code}`:"")) + (info.delivery_method==="retirada" ? `\n\n🏬 Vou retirar na loja` : `\n\nFrete${order.delivery_zone?` (${order.delivery_zone})`:""}: ${order.shipping>0?brl(order.shipping):"Grátis"}`) + `\nTotal: ${brl(order.total)}\nPagamento: ${info.payment}\n\n` +
+        `${info.delivery_method==="retirada"?"Cliente":"Entrega"}: ${info.name} (CPF ${info.cpf})\n${info.address} — ${info.city}/${info.state} — CEP ${info.cep}\nTel: ${info.phone}` + (info.notes?`\nObs.: ${info.notes}`:"");
       UDM.Cart.clear();
       $("box").innerHTML = `<div class="panel success">
         <div class="big">🎉</div><h2>Pedido #${order.id} recebido!</h2>
-        <p class="muted">Total ${brl(order.total)}. Agora é só mandar a mensagem no WhatsApp para combinarmos o pagamento e o envio.</p>
+        <p class="muted">Total ${brl(order.total)}. Agora é só mandar a mensagem no WhatsApp para combinarmos o pagamento ${info.delivery_method==="retirada"?"e a retirada":"e a entrega"}. Você acompanha cada etapa em “Meus pedidos”.</p>
         <a class="btn green" target="_blank" rel="noopener" href="https://wa.me/${UDM_CONFIG.WHATSAPP}?text=${encodeURIComponent(text)}">Enviar pedido pelo WhatsApp</a>
         <p><a href="conta">Acompanhar meus pedidos</a></p></div>`;
     }catch(err){

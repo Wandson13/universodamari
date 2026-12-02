@@ -121,8 +121,20 @@ $("pData").onsubmit = async e=>{
   try{ await API.updateProfile(f); msg("dMsg","Dados salvos ✓",true); }catch(err){ msg("dMsg", err.message); }
 };
 
+// Linha do tempo do pedido: etapas feitas (com data e hora), etapa atual e as próximas
+const fmtWhen = d => new Date(d).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"});
+function tracking(o){
+  const hist = Array.isArray(o.status_history) ? o.status_history : [];
+  const when = id => { const h = [...hist].reverse().find(x=>x.status===id); return h ? fmtWhen(h.at) : ""; };
+  const note = o.tracking_note ? `<div class="track-note">💬 ${esc(o.tracking_note)}</div>` : "";
+  const eta = o.delivery_eta && !["entregue","cancelado"].includes(o.status) ? `<div class="muted" style="font-size:.88rem;margin-top:6px">${o.delivery_method==="retirada"?"🏬 Retirada":"⏱️ Previsão"}: <b>${esc(o.delivery_eta)}</b></div>` : "";
+  if(o.status==="cancelado") return `<ol class="track"><li class="done now"><span class="dot">✖️</span><span><b>Pedido cancelado</b><small>${when("cancelado")}</small></span></li></ol>${note}`;
+  const steps = API.stepsFor(o.delivery_method), cur = steps.findIndex(s=>s.id===o.status);
+  return eta + `<ol class="track">${steps.map((s,i)=>`<li class="${i<=cur?"done":""} ${i===cur?"now":""}"><span class="dot">${s.icon}</span><span><b>${esc(s.label)}</b><small>${i===cur?esc(s.desc)+" ":""}${i<=cur?when(s.id):""}</small></span></li>`).join("")}</ol>` + note;
+}
+
 async function boot(){
-  const u = await API.getUser();
+  const u = await UDM.refreshUser();
   $("authBox").hidden = !!u; $("accBox").hidden = !u;
   if(!u){
     $("hello").textContent = "Entre na sua conta";
@@ -140,9 +152,11 @@ async function boot(){
   $("pOrders").innerHTML = orders.length ? orders.map(o=>`
     <div class="order">
       <div class="oh"><b>Pedido #${o.id}</b><span class="status ${esc(o.status)}">${esc(STATUS[o.status]||o.status)}</span></div>
-      <div class="muted" style="font-size:.88rem">${fmtDate(o.created_at)} · ${esc(o.payment||"")}</div>
-      <ul style="margin:8px 0;padding-left:18px">${(o.items||[]).map(i=>`<li>${i.qty}x ${esc(i.name)} (${esc(i.size)}) — ${brl(i.price*i.qty)}</li>`).join("")}</ul>
-      <div class="row"><span class="muted">Frete ${o.shipping>0?brl(o.shipping):"grátis"}</span><b>Total ${brl(o.total)}</b></div>
+      <div class="muted" style="font-size:.88rem">${fmtDate(o.created_at)} · ${esc(o.payment||"")} · ${o.delivery_method==="retirada"?"🏬 Retirada na loja":"🛵 Entrega"+(o.delivery_zone?` em ${esc(o.delivery_zone)}`:"")}</div>
+      ${tracking(o)}
+      <details><summary class="muted" style="cursor:pointer;font-size:.9rem">Itens do pedido</summary>
+      <ul style="margin:8px 0;padding-left:18px">${(o.items||[]).map(i=>`<li>${i.qty}x ${esc(i.name)} (${esc(i.size)}) — ${brl(i.price*i.qty)}</li>`).join("")}</ul></details>
+      <div class="row"><span class="muted">${o.delivery_method==="retirada"?"Retirada grátis":`Frete ${o.shipping>0?brl(o.shipping):"grátis"}`}${o.coupon_code?` · Cupom ${esc(o.coupon_code)}${Number(o.discount)>0?` (− ${brl(o.discount)})`:""}`:""}</span><b>Total ${brl(o.total)}</b></div>
     </div>`).join("") : `<div class="empty">Você ainda não fez nenhum pedido.<br><a class="btn" style="margin-top:14px" href="./">Ir às compras</a></div>`;
 }
 boot().catch(err=>{ $("hello").textContent="Erro"; $("sub").textContent=err.message; });
