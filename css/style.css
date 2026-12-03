@@ -459,3 +459,17 @@ a.stat:hover{border-color:var(--pink);transform:translateY(-2px)}
   .hbtn{padding:10px 11px}
 }
 @media (max-width:360px){ .logo svg{display:none} }
+/* Pagamento (Mercado Pago) */
+.paybox h2{font-size:1.35rem}
+.steps{padding-left:20px;margin:0 0 14px;display:grid;gap:6px;font-size:.95rem}
+.pixbox{display:grid;justify-items:center;gap:14px;padding:16px;border:1px dashed var(--line);border-radius:16px;background:var(--soft)}
+.pixbox img{border-radius:12px;background:#fff;padding:8px;image-rendering:pixelated}
+.copyrow{display:flex;gap:8px;align-items:center}
+.copyrow input{flex:1;min-width:0;font-family:ui-monospace,monospace;font-size:.82rem}
+.waiting{display:flex;align-items:center;gap:10px;margin-top:16px;font-weight:700;color:var(--muted)}
+.spin{width:18px;height:18px;border-radius:50%;border:3px solid var(--line);border-top-color:var(--pink);animation:spin 1s linear infinite;flex:none}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.spin{animation-duration:3s}}
+#mpBrick{min-height:40px}
+.pay-tag{display:inline-block;border-radius:999px;padding:2px 10px;font-size:.78rem;font-weight:800;background:var(--soft)}
+.pay-tag.ok{background:#d6f5e3;color:#11683a}.pay-tag.wait{background:#fff1c2;color:#7a5600}.pay-tag.bad{background:#fde0e3;color:#8a1c28}

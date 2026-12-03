@@ -91,14 +91,41 @@ const DEFAULT_SETTINGS = {
     other_eta: "",
     free_above: 0,           // 0 = sem frete grátis por valor
     pickup: {enabled: false, address: "", hours: ""}
-  }
+  },
+  // Pagamento online pelo Mercado Pago (aba Pagamentos do admin). A chave pública pode ficar no site;
+  // o Access Token fica só no Supabase (Edge Functions → Secrets → MP_ACCESS_TOKEN).
+  mp: {enabled: false, public_key: "", max_installments: 6}
 };
 const mergeSettings = d => {
   d = d && typeof d === "object" ? d : {};
   const dl = d.delivery && typeof d.delivery === "object" ? d.delivery : {};
   return {...DEFAULT_SETTINGS, ...d, delivery: {...DEFAULT_SETTINGS.delivery, ...dl,
-    zones: Array.isArray(dl.zones) ? dl.zones : [], pickup: {...DEFAULT_SETTINGS.delivery.pickup, ...(dl.pickup||{})}}};
+    zones: Array.isArray(dl.zones) ? dl.zones : [], pickup: {...DEFAULT_SETTINGS.delivery.pickup, ...(dl.pickup||{})}},
+    mp: {...DEFAULT_SETTINGS.mp, ...(d.mp && typeof d.mp === "object" ? d.mp : {})}};
 };
+// Pagamento online disponível? (ligado no admin e com chave pública)
+const mpReady = S => !!(S && S.mp && S.mp.enabled && /^(APP_USR|TEST)-/.test(String(S.mp.public_key||"").trim()));
+const MP_LABEL = "Mercado Pago";
+// Mensagens do Mercado Pago em português claro
+const MP_DETAIL = {
+  cc_rejected_insufficient_amount:"O cartão não tem limite suficiente.",
+  cc_rejected_bad_filled_security_code:"O código de segurança (CVV) está incorreto.",
+  cc_rejected_bad_filled_date:"A data de validade do cartão está incorreta.",
+  cc_rejected_bad_filled_card_number:"O número do cartão está incorreto.",
+  cc_rejected_bad_filled_other:"Confira os dados do cartão.",
+  cc_rejected_call_for_authorize:"O banco pediu autorização: ligue para o seu banco e tente de novo.",
+  cc_rejected_card_disabled:"O cartão está bloqueado ou desativado. Ligue para o seu banco.",
+  cc_rejected_duplicated_payment:"Você já fez um pagamento igual. Se precisar pagar de novo, use outro cartão ou Pix.",
+  cc_rejected_high_risk:"O pagamento foi recusado por segurança. Tente outro cartão ou pague com Pix.",
+  cc_rejected_max_attempts:"Você atingiu o limite de tentativas. Use outro cartão ou pague com Pix.",
+  cc_rejected_blacklist:"Não foi possível usar este cartão. Tente outro ou pague com Pix.",
+  cc_rejected_card_error:"O cartão não pôde ser processado. Tente outro ou pague com Pix.",
+  pending_contingency:"Estamos processando o pagamento. Em até 2 dias úteis avisamos o resultado.",
+  pending_review_manual:"O pagamento está em análise. Em até 2 dias úteis avisamos o resultado.",
+  pending_waiting_transfer:"Aguardando o pagamento do Pix.",
+  pending_waiting_payment:"Aguardando o pagamento do boleto."
+};
+const mpMessage = d => MP_DETAIL[d] || "O pagamento não foi aprovado. Tente outro cartão ou pague com Pix.";
 
 // Calcula a entrega (mesma regra da função delivery_quote do schema.sql)
 const normTxt = t => String(t||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim().replace(/\s+/g," ").toLowerCase();
@@ -211,6 +238,17 @@ function supabaseApi(){
     },
     async setOrderStatus(id, status){ ok(await sb.from("orders").update({status}).eq("id", id)); },
     async updateOrder(id, f){ ok(await sb.from("orders").update(pick(f, ["tracking_note","delivery_eta"])).eq("id", id)); },
+    // Fala com a função "mercadopago" no Supabase (que guarda o Access Token)
+    async mpCall(action, payload={}){
+      const {data, error} = await sb.functions.invoke("mercadopago", {body:{action, ...payload}});
+      if(error){
+        let m = error.message;
+        try{ const b = await error.context.json(); if(b && b.error) m = b.error; }catch(e){}
+        if(/Failed to send a request|Failed to fetch|not found/i.test(m)) m = "Não foi possível falar com o servidor de pagamentos. Confira sua internet e tente de novo.";
+        throw new Error(m);
+      }
+      return data;
+    },
     async adminCustomers(){
       return ok(await sb.from("profiles").select("*").order("created_at",{ascending:false}));
     },
@@ -374,6 +412,26 @@ function demoApi(){
       o.status=status; persist();
     },
     async updateOrder(id, f){ needAdmin(); Object.assign(db.orders.find(o=>o.id===id), pick(f, ["tracking_note","delivery_eta"])); persist(); },
+    // Simulação do Mercado Pago (o real só funciona com o Supabase ligado)
+    async mpCall(action, {order_id, form={}}={}){
+      const u = me(); if(!u) throw new Error("Faça login para continuar.");
+      if(action==="ping"){ needAdmin(); return {ok:false, message:"Modo demonstração: o Mercado Pago só funciona com a loja ligada ao Supabase."}; }
+      const o = db.orders.find(o=>o.id===order_id);
+      if(!o || (o.user_id!==u.id && !u.is_admin)) throw new Error("Pedido não encontrado.");
+      if(action==="sync") return {order:clone(o), found:!!o.mp_payment_id};
+      if(action!=="pay") throw new Error("Ação inválida.");
+      if(o.payment_status==="approved") return {order:clone(o), already_paid:true};
+      if(o.status!=="novo") throw new Error("Este pedido não pode mais ser pago pelo site.");
+      const m = form.payment_method_id, pix = m==="pix", ticket = /^(bol|pec)/.test(m||"");
+      const st = pix||ticket ? "pending" : (form.token==="recusar" ? "rejected" : "approved");
+      Object.assign(o, {mp_payment_id:String(Date.now()), payment_status:st,
+        payment_detail: pix ? "pending_waiting_transfer" : ticket ? "pending_waiting_payment" : st==="approved" ? "accredited" : "cc_rejected_insufficient_amount",
+        payment_data:{method:m, installments:form.installments||1, amount:o.total,
+          pix: pix ? {qr_code:"00020126580014BR.GOV.BCB.PIX0136demo-universo-da-mari5204000053039865802BR6304DEMO", qr_code_base64:null} : null,
+          boleto_url: ticket ? "https://www.mercadopago.com.br" : null, barcode: ticket ? "23790.00000 00000.000000 00000.000000 1 00000000000000" : null}});
+      if(st==="approved"){ o.paid_at = new Date().toISOString(); o.status = "pago"; (o.status_history = o.status_history||[]).push({status:"pago", at:o.paid_at}); }
+      persist(); return {order:clone(o), status:st, status_detail:o.payment_detail};
+    },
     async adminCustomers(){ needAdmin(); return db.users.map(strip).sort((a,b)=>b.created_at.localeCompare(a.created_at)); },
     async getSettings(){ return mergeSettings(clone(db.settings||{})); },
     async saveSettings(data){ needAdmin(); db.settings = clone(data); persist(); },
@@ -383,5 +441,5 @@ function demoApi(){
 
 const configured = C.SUPABASE_URL && C.SUPABASE_ANON_KEY && window.supabase;
 window.API = configured ? supabaseApi() : demoApi();
-Object.assign(window.API, {CATEGORIES, SIZE_SETS, STATUSES, stepsFor, SEED, shippingFor, vLabel, DEFAULT_SETTINGS, mergeSettings, deliveryQuote, localDelivery});
+Object.assign(window.API, {mpReady, mpMessage, MP_LABEL, CATEGORIES, SIZE_SETS, STATUSES, stepsFor, SEED, shippingFor, vLabel, DEFAULT_SETTINGS, mergeSettings, deliveryQuote, localDelivery});
 })();

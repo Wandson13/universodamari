@@ -126,6 +126,14 @@ alter table public.orders drop constraint if exists orders_status_check;
 alter table public.orders add constraint orders_status_check
   check (status in ('novo','pago','separando','enviado','pronto','entregue','cancelado'));
 
+-- Pagamento online (Mercado Pago). Só a função "mercadopago" (servidor) grava estes campos.
+alter table public.orders add column if not exists payment_status text;   -- pending, approved, rejected, refunded…
+alter table public.orders add column if not exists payment_detail text;
+alter table public.orders add column if not exists mp_payment_id  text;
+alter table public.orders add column if not exists paid_at        timestamptz;
+alter table public.orders add column if not exists payment_data   jsonb;  -- Pix (QR), boleto, parcelas
+create index if not exists orders_mp_payment_idx on public.orders(mp_payment_id);
+
 -- Textos e itens editáveis da loja (faixa do topo, destaque, vantagens, rodapé…)
 create table if not exists public.settings (
   id         integer primary key default 1 check (id = 1),

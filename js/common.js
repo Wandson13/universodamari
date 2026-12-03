@@ -197,6 +197,8 @@ const Notif = {
       out.push({key:`s:${p.id}:${vs.map(v=>v.id+"="+v.stock).join(",")}`, icon: vs.some(v=>v.stock===0)?"⛔":"⚠️", title:`Estoque baixo: ${p.name}`,
         text: vs.slice(0,4).map(v=>`${vLabel(v)}: ${v.stock}`).join(" · ") + (vs.length>4?` · +${vs.length-4}`:""), at:null, href:"admin#estoque"});
     });
+    orders.filter(o=>o.payment_status==="approved" && o.paid_at && Date.now()-new Date(o.paid_at) < 3*864e5)
+      .forEach(o=>out.push({key:`pay:${o.id}`, icon:"💰", title:`Pagamento aprovado · #${o.id}`, text:`${o.customer_name||""} · ${brl(o.total)}`, at:o.paid_at, href:`admin?pedido=${o.id}`}));
     custs.filter(c=>!c.is_admin && c.created_at && Date.now()-new Date(c.created_at) < 14*864e5).forEach(c=>out.push({key:`c:${c.id}`, icon:"👤", title:"Novo cliente cadastrado", text:c.name||c.email||"", at:c.created_at, href:"admin#clientes"}));
     custs.filter(c=>c.birth_date && c.birth_date.slice(5)===md).forEach(c=>out.push({key:`b:${c.id}:${t.getFullYear()}`, icon:"🎂", title:`Aniversário hoje: ${c.name||""}`, text:"Que tal mandar um cupom de presente?", at:null, href:"admin#clientes"}));
     return out;
@@ -398,7 +400,24 @@ const PF = {
   }
 };
 
-window.UDM = {refreshUser, Notif, PF, validCPF, maskCPF, maskPhone, maskCEP, $, esc, nl2br, onSettings, get settings(){ return SETTINGS; }, setSettings(S){ SETTINGS=API.mergeSettings(S); try{ localStorage.setItem("udm_settings", JSON.stringify(SETTINGS)); }catch(e){} settingsListeners.forEach(fn=>fn(SETTINGS)); }, brl, norm, fmtDate, safeColor, safeUrl, pic, picBg, imagesOf, vLabel, stockOf, catName, SHAPES, SHAPE_NAMES,
+// Selo do pagamento online de um pedido (Mercado Pago)
+function payTag(o){
+  const ps = o.payment_status, d = o.payment_data || {};
+  const how = d.method==="pix" ? "Pix" : /^(bol|pec)/.test(d.method||"") ? "boleto" : d.method ? `cartão${d.installments>1?` ${d.installments}x`:""}` : "";
+  if(ps==="approved") return `<span class="pay-tag ok">✅ Pago${how?` · ${how}`:""}</span>`;
+  if(["pending","in_process","authorized"].includes(ps)) return `<span class="pay-tag wait">⏳ Aguardando pagamento${how?` · ${how}`:""}</span>`;
+  if(ps==="rejected") return `<span class="pay-tag bad">❌ Pagamento recusado</span>`;
+  if(ps==="refunded") return `<span class="pay-tag">↩️ Pagamento devolvido</span>`;
+  if(ps==="charged_back") return `<span class="pay-tag bad">⚠️ Contestação no cartão</span>`;
+  if(ps==="cancelled") return `<span class="pay-tag">Pagamento expirado</span>`;
+  if(ps==="amount_mismatch") return `<span class="pay-tag bad">⚠️ Valor pago diferente</span>`;
+  if(o.payment===API.MP_LABEL) return `<span class="pay-tag wait">⏳ Aguardando pagamento</span>`;
+  return "";
+}
+// Pedido pode ser pago pelo site agora?
+const canPayOnline = o => o.payment===API.MP_LABEL && o.status==="novo" && o.payment_status!=="approved" && o.payment_status!=="amount_mismatch";
+
+window.UDM = {payTag, canPayOnline, refreshUser, Notif, PF, validCPF, maskCPF, maskPhone, maskCEP, $, esc, nl2br, onSettings, get settings(){ return SETTINGS; }, setSettings(S){ SETTINGS=API.mergeSettings(S); try{ localStorage.setItem("udm_settings", JSON.stringify(SETTINGS)); }catch(e){} settingsListeners.forEach(fn=>fn(SETTINGS)); }, brl, norm, fmtDate, safeColor, safeUrl, pic, picBg, imagesOf, vLabel, stockOf, catName, SHAPES, SHAPE_NAMES,
   renderChrome, openCart, closeOverlays, Cart, renderCart, cartLines, cartTotals, toast, loadProducts,
   get products(){ return PRODUCTS; }};
 })();

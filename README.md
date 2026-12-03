@@ -13,6 +13,7 @@ Site estático (GitHub Pages) com banco de dados e login pelo [Supabase](https:/
 | `produto?id=N` | Página do produto: fotos, tamanhos com estoque, quantidade, sugestões |
 | `checkout` | Finalizar pedido (exige login): endereço, forma de pagamento, confirmação e envio pelo WhatsApp |
 | `conta` | Área do cliente: entrar, criar conta, recuperar senha, meus pedidos, meus dados |
+| `pagar?pedido=N` | Pagamento online pelo Mercado Pago (Pix com QR Code, cartão, boleto) |
 | `admin` | Administração: painel, pedidos, entregas, produtos (fotos e variações), estoque, cupons, clientes e aparência da loja |
 
 O estoque baixa sozinho quando o cliente confirma o pedido e volta quando o pedido é cancelado no admin.
@@ -46,6 +47,19 @@ No admin, aba **🚚 Entregas**: cidade atendida, bairros com taxa e prazo, taxa
 e retirada na loja. O checkout calcula o frete pelo bairro (o servidor confere de novo) e bloqueia endereços fora da área.
 Na aba **Pedidos** você muda a etapa (Recebido → Confirmado → Em separação → Saiu para entrega / Pronto para retirada → Entregue),
 coloca previsão e recado, e avisa o cliente no WhatsApp com a mensagem pronta. O cliente acompanha tudo em **Minha conta → Meus pedidos**.
+
+## Pagamento online (Mercado Pago)
+
+O cliente paga no próprio site (Pix, cartão de crédito/débito ou boleto) com o formulário oficial do Mercado Pago.
+A cobrança é feita pela Edge Function `supabase/functions/mercadopago`, que usa o valor do pedido gravado no banco
+e confirma o pedido sozinha quando o pagamento é aprovado (aviso automático do Mercado Pago).
+
+1. Mercado Pago Developers → Suas integrações → criar aplicação → copiar **Public Key** e **Access Token**.
+2. Supabase → **Edge Functions → Secrets** → criar `MP_ACCESS_TOKEN` com o Access Token. **Nunca** coloque o Access Token no site.
+3. Admin → **💳 Pagamentos** → colar a **Public Key**, escolher as parcelas, marcar “Oferecer pagamento pelo site” e salvar.
+4. (Opcional) Webhooks no Mercado Pago com a URL mostrada no admin e o segredo `MP_WEBHOOK_SECRET` no Supabase.
+
+Para testar sem dinheiro de verdade, use as credenciais de teste (começam com `TEST-`) e os cartões de teste do Mercado Pago.
 
 ## Configurações
 

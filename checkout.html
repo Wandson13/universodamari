@@ -31,7 +31,11 @@ async function boot(){
   if(!lines.length){ $("box").innerHTML = `<div class="empty">Sua sacola está vazia.<br><a class="btn" style="margin-top:14px" href="./">Ir às compras</a></div>`; return; }
   const {sub} = UDM.cartTotals();
   const S = await API.getSettings().catch(()=>UDM.settings), D = S.delivery;
-  const local = API.localDelivery(S), pickup = D.pickup.enabled;
+  const local = API.localDelivery(S), pickup = D.pickup.enabled, mpOn = API.mpReady(S);
+  const where = pickup && !local ? "na retirada" : "na entrega";
+  const PAYS = mpOn
+    ? [[API.MP_LABEL, `💳 Pagar agora pelo site — Pix, cartão em até ${S.mp.max_installments||6}x ou boleto`], ["Pix na entrega", `Pix ${where}`], ["Cartão na entrega (maquininha)", `Cartão ${where} (maquininha)`], ["Dinheiro na entrega", `Dinheiro ${where}`]]
+    : [["Pix","Pix"], ["Cartão de crédito (até 6x)","Cartão de crédito (até 6x)"], ["Boleto","Boleto"], ["Dinheiro na entrega","Dinheiro na entrega"]];
   $("box").innerHTML = `<div class="cols">
     <form class="panel" id="form">
       <h3 style="margin-top:0">👤 Seus dados</h3>
@@ -47,9 +51,9 @@ async function boot(){
       <h3>Pagamento</h3>
       <div class="fgrid">
         <label class="f">Forma de pagamento
-          <select id="payment"><option>Pix</option><option>Cartão de crédito (até 6x)</option><option>Boleto</option><option>Dinheiro na entrega</option></select></label>
+          <select id="payment">${PAYS.map(([v,l])=>`<option value="${esc(v)}">${esc(l)}</option>`).join("")}</select></label>
       </div>
-      <p class="muted" style="font-size:.88rem">Depois de confirmar, você fala com a gente pelo WhatsApp para combinar o pagamento e a entrega.</p>
+      <p class="muted" style="font-size:.88rem" id="payNote"></p>
       <label class="f">Observações (opcional)<textarea id="notes" placeholder="Ex.: presente, horário para entrega…"></textarea></label>
       <div class="msg" id="msg"></div>
       <button class="btn green block" id="confirm" style="margin-top:8px">Confirmar pedido</button>
@@ -115,6 +119,10 @@ async function boot(){
   $("coPerson").innerHTML = UDM.PF.html(user, ["person"]);
   $("coAddress").innerHTML = UDM.PF.html(user, ["address"]);
   UDM.PF.bind($("form"));
+  const payNote = () => { $("payNote").innerHTML = $("payment").value===API.MP_LABEL
+    ? "🔒 Ao confirmar, você vai para a tela de pagamento seguro do <b>Mercado Pago</b>, aqui mesmo no site. O pedido é confirmado na hora em que o pagamento for aprovado."
+    : "Depois de confirmar, você fala com a gente pelo WhatsApp para combinar o pagamento e a entrega."; };
+  $("payment").onchange = payNote; payNote();
   if(local){ // sugere os bairros atendidos
     const nb = $("form").querySelector('[data-pf="neighborhood"]');
     nb.setAttribute("list","zoneList"); nb.insertAdjacentHTML("afterend", `<datalist id="zoneList">${D.zones.map(z=>`<option value="${esc(z.name)}">`).join("")}</datalist>`);
@@ -137,6 +145,7 @@ async function boot(){
         (Number(order.discount)>0?`\n\nCupom ${order.coupon_code}: − ${brl(order.discount)}`:(order.coupon_code?`\n\nCupom ${order.coupon_code}`:"")) + (info.delivery_method==="retirada" ? `\n\n🏬 Vou retirar na loja` : `\n\nFrete${order.delivery_zone?` (${order.delivery_zone})`:""}: ${order.shipping>0?brl(order.shipping):"Grátis"}`) + `\nTotal: ${brl(order.total)}\nPagamento: ${info.payment}\n\n` +
         `${info.delivery_method==="retirada"?"Cliente":"Entrega"}: ${info.name} (CPF ${info.cpf})\n${info.address} — ${info.city}/${info.state} — CEP ${info.cep}\nTel: ${info.phone}` + (info.notes?`\nObs.: ${info.notes}`:"");
       UDM.Cart.clear();
+      if(info.payment===API.MP_LABEL){ location.href = `pagar?pedido=${order.id}`; return; }
       $("box").innerHTML = `<div class="panel success">
         <div class="big">🎉</div><h2>Pedido #${order.id} recebido!</h2>
         <p class="muted">Total ${brl(order.total)}. Agora é só mandar a mensagem no WhatsApp para combinarmos o pagamento ${info.delivery_method==="retirada"?"e a retirada":"e a entrega"}. Você acompanha cada etapa em “Meus pedidos”.</p>

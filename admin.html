@@ -28,6 +28,7 @@
       <button data-tab="dash" aria-selected="true">📊 Painel</button>
       <button data-tab="orders" aria-selected="false">🧾 Pedidos <span class="tbadge" id="tbOrders" hidden></span></button>
       <button data-tab="delivery" aria-selected="false">🚚 Entregas</button>
+      <button data-tab="payments" aria-selected="false">💳 Pagamentos</button>
       <button data-tab="products" aria-selected="false">🏷️ Produtos</button>
       <button data-tab="stock" aria-selected="false">📦 Estoque <span class="tbadge" id="tbStock" hidden></span></button>
       <button data-tab="coupons" aria-selected="false">🎟️ Cupons</button>
@@ -131,6 +132,40 @@
         </section>
         <div class="msg" id="dMsg"></div>
         <div class="mfoot" style="position:sticky;bottom:0"><span></span><button class="btn" id="dSave">Salvar entregas</button></div>
+      </form>
+    </div>
+
+    <div data-panel="payments" hidden>
+      <form class="panel" id="mpForm">
+        <p class="muted" style="margin-top:0">Com o <b>Mercado Pago</b> o cliente paga no próprio site com <b>Pix</b>, <b>cartão de crédito/débito</b> ou <b>boleto</b>.
+          Quando o pagamento é aprovado, o pedido vai sozinho para a etapa <b>Confirmado</b> e você recebe o aviso no sino. O dinheiro cai na sua conta do Mercado Pago.</p>
+        <section class="msec">
+          <div class="msec-h"><h4>1. Chave do servidor (Access Token)</h4><span class="muted">fica guardada só no Supabase, nunca no site</span></div>
+          <ol class="steps">
+            <li>Entre em <a href="https://www.mercadopago.com.br/developers/panel/app" target="_blank" rel="noopener">Mercado Pago Developers → Suas integrações</a> e crie uma aplicação (tipo “Pagamentos online”, produto “Checkout Bricks”).</li>
+            <li>Em <b>Credenciais de produção</b>, copie o <b>Access Token</b> (começa com <code>APP_USR-</code>).</li>
+            <li>No Supabase, abra <b>Edge Functions → Secrets</b> e crie o segredo <code>MP_ACCESS_TOKEN</code> com esse valor.</li>
+          </ol>
+          <button type="button" class="btn ghost sm" id="mpPing">🔌 Testar conexão com o Mercado Pago</button>
+          <div class="msg" id="mpPingMsg"></div>
+        </section>
+        <section class="msec">
+          <div class="msec-h"><h4>2. Chave pública e opções</h4></div>
+          <div class="fgrid">
+            <label class="f" style="grid-column:1/-1">Public Key (chave pública, começa com APP_USR- ou TEST-)<input id="mpKey" placeholder="APP_USR-xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" autocomplete="off" spellcheck="false"></label>
+            <label class="f">Parcelamento máximo no cartão<select id="mpInst"><option value="1">À vista</option><option value="2">2x</option><option value="3">3x</option><option value="4">4x</option><option value="5">5x</option><option value="6">6x</option><option value="7">7x</option><option value="8">8x</option><option value="9">9x</option><option value="10">10x</option><option value="11">11x</option><option value="12">12x</option></select></label>
+          </div>
+          <p class="muted" style="font-size:.85rem">Parcelas sem juros para o cliente são configuradas na sua conta do Mercado Pago (Seu negócio → Custos → Parcelamento).</p>
+          <label class="check"><input type="checkbox" id="mpOn"> Oferecer pagamento pelo site no checkout</label>
+        </section>
+        <section class="msec">
+          <div class="msec-h"><h4>3. Avisos automáticos (opcional, recomendado)</h4></div>
+          <p class="muted" style="margin:0 0 8px;font-size:.9rem">Os avisos de pagamento já chegam sozinhos. Para mais segurança, em <b>Suas integrações → Webhooks</b> cadastre a URL abaixo
+            (evento “Pagamentos”), copie a <b>assinatura secreta</b> e crie no Supabase o segredo <code>MP_WEBHOOK_SECRET</code>.</p>
+          <div class="copyrow"><input id="mpHook" readonly><button type="button" class="btn sm ghost" id="mpHookCopy">Copiar</button></div>
+        </section>
+        <div class="msg" id="mpMsg"></div>
+        <div class="mfoot" style="position:sticky;bottom:0"><span></span><button class="btn" id="mpSave">Salvar pagamentos</button></div>
       </form>
     </div>
 
@@ -295,7 +330,7 @@ async function boot(){
   $("sub").textContent = `Logado como ${u.email}`;
   $("accountLbl").textContent = (u.name||u.email).split(" ")[0];
   await reload(); loadLook(); loadCoupons();
-  API.getSettings().then(S=>{ fillDelivery(S); renderDelivStats(); }).catch(()=>fillDelivery(UDM.settings));
+  API.getSettings().then(S=>{ fillDelivery(S); fillMp(S); renderDelivStats(); }).catch(()=>{ fillDelivery(UDM.settings); fillMp(UDM.settings); });
   const ped = new URLSearchParams(location.search).get("pedido");
   if(ped){ showTab("orders"); $("oSearch").value = ped; renderOrders(); } else showTab(tabFromHash());
 }
@@ -306,7 +341,7 @@ async function reload(){
 function renderAll(){ renderDash(); renderProducts(); renderStock(); renderOrders(); renderCustomers(); renderDelivStats(); }
 
 // ===== Abas =====
-const TAB_HASH = {dash:"painel", orders:"pedidos", delivery:"entregas", products:"produtos", stock:"estoque", coupons:"cupons", customers:"clientes", look:"aparencia"};
+const TAB_HASH = {dash:"painel", orders:"pedidos", delivery:"entregas", payments:"pagamentos", products:"produtos", stock:"estoque", coupons:"cupons", customers:"clientes", look:"aparencia"};
 function showTab(tab){
   if(!TAB_HASH[tab]) tab = "dash";
   document.querySelectorAll("[data-tab]").forEach(x=>x.setAttribute("aria-selected", x.dataset.tab===tab));
@@ -670,7 +705,7 @@ function orderCard(o){
   return `<div class="order">
     <div class="oh"><b>Pedido #${o.id} · ${esc(o.customer_name||"")}</b><span class="status ${esc(o.status)}">${esc(STATUS[o.status]||o.status)}</span></div>
     <div class="muted" style="font-size:.88rem">${fmtDate(o.created_at)} · ${esc(o.payment||"")} · ${esc(o.phone||"")}${o.cpf?` · CPF ${esc(o.cpf)}`:""}</div>
-    <div style="margin:6px 0"><span class="cp-tag">${pick?"🏬 Retirada na loja":`🛵 Entrega${o.delivery_zone?` · ${esc(o.delivery_zone)}`:""}${Number(o.shipping)>0?` · ${brl(o.shipping)}`:" · frete grátis"}`}</span></div>
+    <div style="margin:6px 0;display:flex;gap:6px;flex-wrap:wrap;align-items:center">${UDM.payTag(o)}${o.mp_payment_id||o.payment===API.MP_LABEL?`<button type="button" class="rm" data-mpsync="${o.id}" title="Consultar o pagamento no Mercado Pago">🔄 consultar pagamento</button>`:""}<span class="cp-tag">${pick?"🏬 Retirada na loja":`🛵 Entrega${o.delivery_zone?` · ${esc(o.delivery_zone)}`:""}${Number(o.shipping)>0?` · ${brl(o.shipping)}`:" · frete grátis"}`}</span></div>
     <div style="font-size:.9rem;margin:6px 0">${(o.items||[]).map(i=>`${i.qty}x ${esc(i.name)} (${esc(i.size)})`).join(" · ")}</div>
     <div class="muted" style="font-size:.85rem">${esc(o.address||"")} — ${esc(o.city||"")}/${esc(o.state||"")} — CEP ${esc(o.cep||"")}${o.notes?`<br>Obs.: ${esc(o.notes)}`:""}</div>
     <div class="row" style="margin-top:8px;align-items:center;flex-wrap:wrap">
@@ -708,6 +743,46 @@ document.addEventListener("click", async e=>{
     UDM.toast(`Pedido #${id}: informações salvas ✓`); await reload(); }
   catch(err){ UDM.toast(err.message); b.disabled = false; }
 });
+
+document.addEventListener("click", async e=>{
+  const b = e.target.closest("[data-mpsync]"); if(!b) return;
+  b.disabled = true; b.textContent = "consultando…";
+  try{ const r = await API.mpCall("sync", {order_id:+b.dataset.mpsync});
+    UDM.toast(r.found ? `Pedido #${b.dataset.mpsync}: ${({approved:"pago ✓",pending:"aguardando pagamento",in_process:"em análise",rejected:"recusado",refunded:"devolvido",cancelled:"expirado"})[r.order.payment_status]||r.order.payment_status}` : "Nenhum pagamento encontrado no Mercado Pago para este pedido.");
+    await reload(); }
+  catch(err){ UDM.toast(err.message); b.disabled = false; b.textContent = "🔄 consultar pagamento"; }
+});
+
+// ===== Pagamentos (Mercado Pago) =====
+function fillMp(S){
+  const M = API.mergeSettings(S).mp;
+  $("mpKey").value = M.public_key||""; $("mpInst").value = String(M.max_installments||6); $("mpOn").checked = !!M.enabled;
+  $("mpHook").value = (UDM_CONFIG.SUPABASE_URL ? UDM_CONFIG.SUPABASE_URL.replace(/\/$/,"") : "https://SEU-PROJETO.supabase.co") + "/functions/v1/mercadopago/webhook";
+}
+$("mpHookCopy").onclick = async ()=>{ try{ await navigator.clipboard.writeText($("mpHook").value); UDM.toast("URL copiada ✓"); }catch(e){ $("mpHook").select(); } };
+$("mpPing").onclick = async ()=>{
+  const m = $("mpPingMsg"); m.className = "msg ok"; m.textContent = "Testando…";
+  try{
+    const r = await API.mpCall("ping");
+    if(!r.ok){ m.className = "msg err"; m.textContent = r.message; return; }
+    m.className = "msg ok";
+    m.textContent = `✓ Conectado à conta ${r.nickname||""}${r.test?" — credenciais de TESTE (nenhum dinheiro de verdade)":" — modo produção (pagamentos reais)"}${r.webhook_secret?" · assinatura de webhook ativa":""}.`;
+  }catch(err){ m.className = "msg err"; m.textContent = err.message; }
+};
+$("mpForm").onsubmit = async e=>{
+  e.preventDefault();
+  const err = t => { $("mpMsg").className = "msg err"; $("mpMsg").textContent = t; };
+  const key = $("mpKey").value.trim();
+  if(key && !/^(APP_USR|TEST)-[\w-]+$/.test(key)) return err("A Public Key deve começar com APP_USR- ou TEST-. Atenção: não cole aqui o Access Token.");
+  if(/^APP_USR-\d{6,}-\d{6}-[0-9a-f]{32}-\d+$/.test(key)) return err("Isso parece o Access Token (chave secreta). Cole aqui só a Public Key; o Access Token vai no Supabase.");
+  if($("mpOn").checked && !key) return err("Para ligar o pagamento pelo site, informe a Public Key.");
+  const mp = {enabled:$("mpOn").checked, public_key:key, max_installments:+$("mpInst").value};
+  $("mpSave").disabled = true; $("mpMsg").className = "msg ok"; $("mpMsg").textContent = "Salvando…";
+  try{ const data = {...UDM.settings, mp}; await API.saveSettings(data); UDM.setSettings(data); fillMp(UDM.settings);
+    $("mpMsg").textContent = mp.enabled ? "Salvo ✓ O checkout já oferece pagamento pelo site." : "Salvo ✓ (pagamento pelo site desligado)."; UDM.toast("Pagamentos salvos ✓"); }
+  catch(er){ err(er.message); }
+  $("mpSave").disabled = false;
+};
 
 // ===== Entregas =====
 let zones = [];
@@ -878,7 +953,7 @@ $("lookForm").addEventListener("click", e=>{
 $("lookForm").onsubmit = async e=>{
   e.preventDefault();
   const clean = arr => arr.filter(x => typeof x==="string" ? x.trim() : Object.entries(x).some(([k,v])=>k!=="icon" && String(v).trim()));
-  const data = {...look, delivery:UDM.settings.delivery, promo:$("sPromo").value.trim(), hero_title:$("sHeroTitle").value.trim(), hero_text:$("sHeroText").value.trim(),
+  const data = {...look, delivery:UDM.settings.delivery, mp:UDM.settings.mp, promo:$("sPromo").value.trim(), hero_title:$("sHeroTitle").value.trim(), hero_text:$("sHeroText").value.trim(),
     hero_button:$("sHeroBtn").value.trim(), footer_text:$("sFooterText").value.trim(), hours:$("sHours").value.trim(), instagram:$("sInsta").value.trim(),
     hero_perks:clean(look.hero_perks), perkbar:clean(look.perkbar), product_feats:clean(look.product_feats), payments:clean(look.payments).map(x=>x.trim())};
   $("lookSave").disabled = true; $("lookMsg").className="msg ok"; $("lookMsg").textContent="Salvando…";

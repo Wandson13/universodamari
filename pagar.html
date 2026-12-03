@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<script>/* endereço limpo: /index.html, /index e /pagina.html viram / e /pagina */(function(){var p=location.pathname,n=p.replace(/\/index(\.html)?$/,"/").replace(/\.html$/,"");if(n!==p)history.replaceState(null,"",n+location.search+location.hash);})();</script>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pagamento · Universo da Mari</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,800&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<main class="wrap">
+  <div class="page-title"><h1 id="title">Pagamento</h1><p class="muted" id="sub"></p></div>
+  <div class="cols paycols">
+    <section id="box"><div class="empty">Carregando…</div></section>
+    <aside class="panel" id="summary" hidden></aside>
+  </div>
+</main>
+
+<script src="js/config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="js/api.js"></script>
+<script src="js/common.js"></script>
+<script>
+const {$, esc, brl} = UDM;
+UDM.renderChrome();
+const orderId = +new URLSearchParams(location.search).get("pedido");
+let S, user, order, brick = null, poll = null, showForm = false, lastError = "";
+
+const METHOD = {pix:"Pix", bolbradesco:"Boleto", pec:"Pagamento na lotérica", account_money:"Saldo Mercado Pago"};
+const methodName = d => !d ? "" : METHOD[d.method] || (d.type==="debit_card" ? "Cartão de débito" : "Cartão de crédito") + (d.installments>1 ? ` em ${d.installments}x` : "");
+const PENDING = ["pending","in_process","authorized"];
+
+async function boot(){
+  if(!orderId){ $("box").innerHTML = `<div class="empty">Pedido não informado. <a href="conta">Ver meus pedidos</a></div>`; return; }
+  user = await UDM.refreshUser();
+  if(!user){ location.href = `conta?next=${encodeURIComponent("pagar?pedido="+orderId)}`; return; }
+  [S, order] = await Promise.all([API.getSettings(), API.myOrders().then(l=>l.find(o=>o.id===orderId))]);
+  if(!order){ $("box").innerHTML = `<div class="empty">Pedido não encontrado. <a href="conta">Ver meus pedidos</a></div>`; return; }
+  $("title").textContent = `Pagamento do pedido #${order.id}`;
+  renderSummary(); render();
+  // voltou para a página: confere no Mercado Pago se já pagou
+  if(order.mp_payment_id && order.payment_status!=="approved") sync();
+}
+
+function renderSummary(){
+  const o = order;
+  $("summary").hidden = false;
+  $("summary").innerHTML = `<h3 style="margin-top:0">Pedido #${o.id}</h3>
+    ${(o.items||[]).map(i=>`<div class="row" style="font-size:.92rem;margin-bottom:6px"><span>${i.qty}x ${esc(i.name)} <small class="muted">(${esc(i.size)})</small></span><span>${brl(i.price*i.qty)}</span></div>`).join("")}
+    <div class="df" style="padding:12px 0 0;border:0">
+      <div class="row"><span>Subtotal</span><span>${brl(o.subtotal)}</span></div>
+      ${Number(o.discount)>0?`<div class="row"><span>Cupom ${esc(o.coupon_code||"")}</span><span style="color:var(--green);font-weight:800">− ${brl(o.discount)}</span></div>`:""}
+      <div class="row"><span>${o.delivery_method==="retirada"?"Retirada na loja":"Frete"}</span><span>${Number(o.shipping)>0?brl(o.shipping):"Grátis"}</span></div>
+      <div class="row total"><span>Total</span><span>${brl(o.total)}</span></div>
+    </div>
+    <p class="muted" style="font-size:.82rem;margin-bottom:0">🔒 Pagamento processado pelo Mercado Pago. Os dados do seu cartão não ficam salvos na loja.</p>`;
+}
+
+function stopPoll(){ clearInterval(poll); poll = null; }
+function startPoll(){
+  if(poll) return;
+  poll = setInterval(()=>{ if(!document.hidden) sync(); }, 5000);
+}
+async function sync(){
+  try{
+    const r = await API.mpCall("sync", {order_id: order.id});
+    if(r && r.order){ const was = order.payment_status; order = {...order, ...r.order}; if(was!==order.payment_status) render(); }
+  }catch(e){ /* tenta de novo no próximo ciclo */ }
+}
+
+function render(){
+  const o = order, ps = o.payment_status, d = o.payment_data || {};
+  stopPoll(); unmountBrick();
+  $("sub").textContent = `Total ${brl(o.total)}`;
+  if(ps==="approved"){
+    $("box").innerHTML = `<div class="panel success">
+      <div class="big">🎉</div><h2>Pagamento aprovado!</h2>
+      <p class="muted">Recebemos ${brl(d.amount ?? o.total)}${d.method?` via ${esc(methodName(d))}`:""}. Seu pedido #${o.id} já está confirmado e vamos começar a separar. 💖</p>
+      <a class="btn" href="conta">Acompanhar meu pedido</a>
+      <p><a target="_blank" rel="noopener" href="https://wa.me/${UDM_CONFIG.WHATSAPP}?text=${encodeURIComponent(`Olá! Paguei o pedido #${o.id} pelo site (${methodName(d)}). 💖`)}">Avisar a loja no WhatsApp</a></p></div>`;
+    UDM.refreshUser(); return;
+  }
+  if(o.status==="cancelado"){ $("box").innerHTML = `<div class="panel"><h2 style="margin-top:0">Pedido cancelado</h2><p class="muted">Este pedido foi cancelado e não pode mais ser pago. Se tiver dúvida, fale com a gente no WhatsApp.</p><a class="btn" href="./">Voltar à loja</a></div>`; return; }
+  if(ps==="amount_mismatch"){ $("box").innerHTML = `<div class="panel"><h2 style="margin-top:0">Vamos conferir seu pagamento</h2><p class="muted">Recebemos um valor diferente do total do pedido. Fale com a gente no WhatsApp que resolvemos rapidinho.</p><a class="btn green" target="_blank" rel="noopener" href="https://wa.me/${UDM_CONFIG.WHATSAPP}?text=${encodeURIComponent(`Olá! Quero conferir o pagamento do pedido #${o.id}.`)}">Falar no WhatsApp</a></div>`; return; }
+  if(o.status!=="novo"){ $("box").innerHTML = `<div class="panel"><h2 style="margin-top:0">Pedido já confirmado</h2><p class="muted">Este pedido já foi confirmado pela loja. <a href="conta">Acompanhe em Meus pedidos</a>.</p></div>`; return; }
+  if(!API.mpReady(S)){ $("box").innerHTML = `<div class="panel"><h2 style="margin-top:0">Pagamento online indisponível</h2><p class="muted">No momento não é possível pagar pelo site. Fale com a gente no WhatsApp para combinar o pagamento do pedido #${o.id}.</p><a class="btn green" target="_blank" rel="noopener" href="https://wa.me/${UDM_CONFIG.WHATSAPP}?text=${encodeURIComponent(`Olá! Quero pagar o pedido #${o.id} (${brl(o.total)}).`)}">Falar no WhatsApp</a></div>`; return; }
+
+  if(PENDING.includes(ps) && !showForm){
+    let inner;
+    if(d.pix){
+      inner = `<h2 style="margin-top:0">Pague com Pix</h2>
+        <ol class="steps"><li>Abra o app do seu banco e escolha <b>Pix → Ler QR Code</b> ou <b>Pix Copia e Cola</b>.</li><li>Confira o valor de <b>${brl(d.amount ?? o.total)}</b> e confirme.</li><li>Pronto! Esta tela atualiza sozinha quando o pagamento cair.</li></ol>
+        <div class="pixbox">
+          ${d.pix.qr_code_base64?`<img src="data:image/png;base64,${esc(d.pix.qr_code_base64)}" alt="QR Code do Pix" width="220" height="220">`:""}
+          <label class="f" style="width:100%">Pix Copia e Cola<div class="copyrow"><input id="pixCode" readonly value="${esc(d.pix.qr_code)}"><button type="button" class="btn sm" id="copyPix">Copiar</button></div></label>
+        </div>
+        ${d.expires_at?`<p class="muted" style="font-size:.85rem">Válido até ${new Date(d.expires_at).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})}.</p>`:""}`;
+    } else if(d.boleto_url){
+      inner = `<h2 style="margin-top:0">Pague o boleto</h2>
+        <p class="muted">O boleto vence em poucos dias e o pagamento é confirmado em até 2 dias úteis após o pagamento.</p>
+        ${d.barcode?`<label class="f">Linha digitável<div class="copyrow"><input id="pixCode" readonly value="${esc(d.barcode)}"><button type="button" class="btn sm" id="copyPix">Copiar</button></div></label>`:""}
+        <a class="btn" target="_blank" rel="noopener" href="${esc(UDM.safeUrl(d.boleto_url)||"#")}" style="margin-top:10px">Abrir / imprimir boleto</a>`;
+    } else {
+      inner = `<h2 style="margin-top:0">Pagamento em análise</h2><p class="muted">${esc(API.mpMessage(o.payment_detail))}</p>`;
+    }
+    $("box").innerHTML = `<div class="panel paybox">${inner}
+      <div class="waiting"><span class="spin"></span> Aguardando confirmação do pagamento…</div>
+      <button type="button" class="rm" id="otherWay" style="margin-top:12px">Escolher outra forma de pagamento</button></div>`;
+    if($("copyPix")) $("copyPix").onclick = ()=>{
+      const inp = $("pixCode"); inp.focus(); inp.select(); inp.setSelectionRange(0, inp.value.length);
+      let ok = false; try{ ok = document.execCommand("copy"); }catch(e){}
+      if(navigator.clipboard) navigator.clipboard.writeText(inp.value).catch(()=>{});
+      $("copyPix").textContent = ok || navigator.clipboard ? "Copiado ✓" : "Selecionado: copie";
+      setTimeout(()=>{ if($("copyPix")) $("copyPix").textContent = "Copiar"; }, 2500);
+    };
+    $("otherWay").onclick = ()=>{ showForm = true; render(); };
+    startPoll(); return;
+  }
+
+  // formulário do Mercado Pago
+  const err = ps==="rejected" ? API.mpMessage(o.payment_detail) : "";
+  $("box").innerHTML = `<div class="panel paybox">
+    <h2 style="margin-top:0">Como você quer pagar?</h2>
+    <div class="msg err" id="payErr">${esc(lastError || err)}</div>
+    <div id="brickLoading" class="empty" style="padding:30px 0">Carregando formas de pagamento…</div>
+    <div id="mpBrick"></div>
+    ${PENDING.includes(ps)?`<button type="button" class="rm" id="backPending">← Voltar ao pagamento anterior</button>`:""}
+  </div>`;
+  if($("backPending")) $("backPending").onclick = ()=>{ showForm = false; render(); };
+  mountBrick().catch(e=>{ $("brickLoading").hidden = true; $("payErr").textContent = e.message; });
+}
+
+function loadSdk(){
+  if(window.MercadoPago) return Promise.resolve();
+  return new Promise((res, rej)=>{
+    const s = document.createElement("script"); s.src = "https://sdk.mercadopago.com/js/v2";
+    s.onload = res; s.onerror = ()=>rej(new Error("Não foi possível carregar o Mercado Pago. Confira sua internet e recarregue a página."));
+    document.head.appendChild(s);
+  });
+}
+function unmountBrick(){ if(brick){ try{ brick.unmount(); }catch(e){} brick = null; } }
+async function mountBrick(){
+  await loadSdk();
+  const mp = new MercadoPago(String(S.mp.public_key).trim(), {locale:"pt-BR"});
+  const cpf = String(user.cpf||"").replace(/\D/g,"");
+  brick = await mp.bricks().create("payment", "mpBrick", {
+    initialization: {
+      amount: Number(order.total),
+      payer: {
+        email: user.email, firstName: user.first_name||"", lastName: user.last_name||"", entityType: "individual",
+        ...(cpf ? {identification:{type:"CPF", number:cpf}} : {}),
+        address: {zipCode: String(user.cep||"").replace(/\D/g,""), federalUnit: user.state||"", city: user.city||"", neighborhood: user.neighborhood||"",
+                  streetName: user.street||"", streetNumber: user.number||"", complement: user.complement||""}
+      }
+    },
+    customization: {
+      paymentMethods: {bankTransfer: ["pix"], creditCard: "all", debitCard: "all", ticket: "all", maxInstallments: Number(S.mp.max_installments)||6},
+      visual: {style: {theme: "default", customVariables: {baseColor: "#ff4f9a"}}}
+    },
+    callbacks: {
+      onReady(){ if($("brickLoading")) $("brickLoading").hidden = true; },
+      onSubmit({formData}){ return pay(formData); },
+      onError(e){ console.error("Mercado Pago", e); }
+    }
+  });
+}
+async function pay(formData){
+  if($("payErr")) $("payErr").textContent = "";
+  try{
+    const r = await API.mpCall("pay", {order_id: order.id, form: formData});
+    order = {...order, ...r.order}; showForm = false; lastError = "";
+    setTimeout(render, 0);
+  }catch(e){
+    lastError = e.message; if($("payErr")) $("payErr").textContent = e.message;
+    throw e;
+  }
+}
+window.addEventListener("beforeunload", ()=>{ stopPoll(); unmountBrick(); });
+boot().catch(err=>{ $("box").innerHTML = `<div class="empty">Erro: ${esc(err.message)}</div>`; });
+</script>
+</body>
+</html>

@@ -153,6 +153,8 @@ async function boot(){
     <div class="order">
       <div class="oh"><b>Pedido #${o.id}</b><span class="status ${esc(o.status)}">${esc(STATUS[o.status]||o.status)}</span></div>
       <div class="muted" style="font-size:.88rem">${fmtDate(o.created_at)} · ${esc(o.payment||"")} · ${o.delivery_method==="retirada"?"🏬 Retirada na loja":"🛵 Entrega"+(o.delivery_zone?` em ${esc(o.delivery_zone)}`:"")}</div>
+      ${UDM.payTag(o)?`<div style="margin-top:6px">${UDM.payTag(o)}</div>`:""}
+      ${UDM.canPayOnline(o)?`<a class="btn sm" href="pagar?pedido=${o.id}" style="margin-top:8px">💳 ${["pending","in_process"].includes(o.payment_status)?"Ver pagamento":"Pagar agora"}</a>`:""}
       ${tracking(o)}
       <details><summary class="muted" style="cursor:pointer;font-size:.9rem">Itens do pedido</summary>
       <ul style="margin:8px 0;padding-left:18px">${(o.items||[]).map(i=>`<li>${i.qty}x ${esc(i.name)} (${esc(i.size)}) — ${brl(i.price*i.qty)}</li>`).join("")}</ul></details>
