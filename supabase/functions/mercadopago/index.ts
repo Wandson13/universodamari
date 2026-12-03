@@ -111,6 +111,10 @@ function paymentFields(p: any) {
       boleto_url: p.transaction_details?.external_resource_url ?? null,
       barcode: p.barcode?.content ?? null,
       live: p.live_mode ?? null,
+      // quanto a loja recebe de fato e a taxa cobrada (o Mercado Pago informa depois da aprovação)
+      net: p.transaction_details?.net_received_amount ?? null,
+      fee: Array.isArray(p.fee_details) && p.fee_details.length
+        ? Math.round(p.fee_details.reduce((a: number, f: any) => a + (Number(f.amount) || 0), 0) * 100) / 100 : null,
     },
   };
 }

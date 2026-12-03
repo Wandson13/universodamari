@@ -473,3 +473,15 @@ a.stat:hover{border-color:var(--pink);transform:translateY(-2px)}
 #mpBrick{min-height:40px}
 .pay-tag{display:inline-block;border-radius:999px;padding:2px 10px;font-size:.78rem;font-weight:800;background:var(--soft)}
 .pay-tag.ok{background:#d6f5e3;color:#11683a}.pay-tag.wait{background:#fff1c2;color:#7a5600}.pay-tag.bad{background:#fde0e3;color:#8a1c28}
+/* Calculadora de taxas */
+.feecalc{display:grid;gap:10px}
+.fc-top{display:grid;grid-template-columns:minmax(180px,260px) 1fr;gap:14px;align-items:end}
+.fc-sug{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;background:var(--soft);border-radius:14px;padding:10px 14px;min-height:56px}
+.fc-sug>div{display:grid;gap:2px}
+.fc-price{font-size:1.5rem;font-family:Fraunces,Georgia,serif;color:var(--ink)}
+.fc-scroll{overflow-x:auto}
+.fc-table{font-size:.88rem;min-width:520px}
+.fc-table td,.fc-table th{padding:7px 8px}
+.fc-note{font-size:.82rem;margin:0}
+.inst-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px}
+@media (max-width:640px){.fc-top{grid-template-columns:1fr}}

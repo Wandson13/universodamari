@@ -94,15 +94,46 @@ const DEFAULT_SETTINGS = {
   },
   // Pagamento online pelo Mercado Pago (aba Pagamentos do admin). A chave pública pode ficar no site;
   // o Access Token fica só no Supabase (Edge Functions → Secrets → MP_ACCESS_TOKEN).
-  mp: {enabled: false, public_key: "", max_installments: 6}
+  mp: {enabled: false, public_key: "", max_installments: 6,
+    // Taxas do Mercado Pago (valores de referência: confira em Seu negócio → Custos e ajuste no admin)
+    fees: {pix: 0.99, debit: 4.98, credit: 4.98, boleto: 3.49,
+           installments: {},   // custo extra (%) de cada parcela quando a loja assume os juros: {"2": 4.5, "3": 5.6…}
+           round90: true}      // arredondar preço sugerido para terminar em ,90
+  }
 };
 const mergeSettings = d => {
   d = d && typeof d === "object" ? d : {};
   const dl = d.delivery && typeof d.delivery === "object" ? d.delivery : {};
   return {...DEFAULT_SETTINGS, ...d, delivery: {...DEFAULT_SETTINGS.delivery, ...dl,
     zones: Array.isArray(dl.zones) ? dl.zones : [], pickup: {...DEFAULT_SETTINGS.delivery.pickup, ...(dl.pickup||{})}},
-    mp: {...DEFAULT_SETTINGS.mp, ...(d.mp && typeof d.mp === "object" ? d.mp : {})}};
+    mp: (()=>{ const m = d.mp && typeof d.mp === "object" ? d.mp : {}, f = m.fees && typeof m.fees === "object" ? m.fees : {};
+      return {...DEFAULT_SETTINGS.mp, ...m, fees: {...DEFAULT_SETTINGS.mp.fees, ...f,
+        installments: {...(f.installments && typeof f.installments === "object" ? f.installments : {})}}}; })()};
 };
+
+// ---------- Taxas: quanto você recebe e quanto cobrar ----------
+// Cada forma de pagamento tem uma taxa % e/ou um valor fixo. Você recebe = preço × (1 − %) − fixo.
+function feeMethods(S){
+  const M = mergeSettings(S).mp, F = M.fees, n = v => Math.max(0, Number(v)||0);
+  const list = [
+    {id:"pix",    label:"Pix",                     rate:n(F.pix),    fixed:0},
+    {id:"boleto", label:"Boleto",                  rate:0,           fixed:n(F.boleto)},
+    {id:"debit",  label:"Cartão de débito",        rate:n(F.debit),  fixed:0},
+    {id:"c1",     label:"Cartão de crédito à vista", rate:n(F.credit), fixed:0}
+  ];
+  const max = Math.min(12, Math.max(1, Number(M.max_installments)||1));
+  for(let i=2;i<=max;i++) list.push({id:"c"+i, label:`Cartão de crédito em ${i}x`, rate:n(F.credit)+n(F.installments[i]), fixed:0, inst:i});
+  return list;
+}
+const netFor = (price, m) => Math.round((Number(price)*(1-m.rate/100) - m.fixed)*100)/100;
+// preço necessário para receber "net" (com arredondamento opcional para ,90)
+function priceFor(net, m, round90){
+  const raw = (Number(net) + m.fixed) / (1 - m.rate/100);
+  if(!(raw > 0) || !isFinite(raw)) return 0;
+  if(!round90) return Math.ceil(raw*100)/100;
+  const p = Math.floor(raw) + 0.9;
+  return Math.round((p >= raw - 1e-9 ? p : p + 1)*100)/100;
+}
 // Pagamento online disponível? (ligado no admin e com chave pública)
 const mpReady = S => !!(S && S.mp && S.mp.enabled && /^(APP_USR|TEST)-/.test(String(S.mp.public_key||"").trim()));
 const MP_LABEL = "Mercado Pago";
@@ -441,5 +472,5 @@ function demoApi(){
 
 const configured = C.SUPABASE_URL && C.SUPABASE_ANON_KEY && window.supabase;
 window.API = configured ? supabaseApi() : demoApi();
-Object.assign(window.API, {mpReady, mpMessage, MP_LABEL, CATEGORIES, SIZE_SETS, STATUSES, stepsFor, SEED, shippingFor, vLabel, DEFAULT_SETTINGS, mergeSettings, deliveryQuote, localDelivery});
+Object.assign(window.API, {feeMethods, netFor, priceFor, mpReady, mpMessage, MP_LABEL, CATEGORIES, SIZE_SETS, STATUSES, stepsFor, SEED, shippingFor, vLabel, DEFAULT_SETTINGS, mergeSettings, deliveryQuote, localDelivery});
 })();

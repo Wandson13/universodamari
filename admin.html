@@ -164,6 +164,21 @@
             (evento “Pagamentos”), copie a <b>assinatura secreta</b> e crie no Supabase o segredo <code>MP_WEBHOOK_SECRET</code>.</p>
           <div class="copyrow"><input id="mpHook" readonly><button type="button" class="btn sm ghost" id="mpHookCopy">Copiar</button></div>
         </section>
+        <section class="msec">
+          <div class="msec-h"><h4>4. Taxas do Mercado Pago</h4><span class="muted">usadas na calculadora de preço; confira os valores da sua conta em Seu negócio → Custos</span></div>
+          <div class="fgrid">
+            <label class="f">Pix (%)<input id="fePix" type="number" min="0" max="50" step="0.01"></label>
+            <label class="f">Boleto (R$ por boleto)<input id="feBol" type="number" min="0" step="0.01"></label>
+            <label class="f">Cartão de débito (%)<input id="feDeb" type="number" min="0" max="50" step="0.01"></label>
+            <label class="f">Cartão de crédito à vista (%)<input id="feCred" type="number" min="0" max="50" step="0.01"></label>
+          </div>
+          <h4 style="margin:16px 0 4px;font-size:.95rem">Custo extra do parcelamento sem juros (%)</h4>
+          <p class="muted" style="margin:0 0 8px;font-size:.85rem">Quando você assume os juros, o Mercado Pago cobra um percentual a mais por parcela. Deixe vazio se o cliente paga os juros.</p>
+          <div class="inst-grid" id="feInst"></div>
+          <label class="check" style="margin-top:12px"><input type="checkbox" id="feRound"> Arredondar o preço sugerido para terminar em ,90</label>
+          <h4 style="margin:18px 0 8px;font-size:.95rem">🧮 Simulador</h4>
+          <div id="feSim"></div>
+        </section>
         <div class="msg" id="mpMsg"></div>
         <div class="mfoot" style="position:sticky;bottom:0"><span></span><button class="btn" id="mpSave">Salvar pagamentos</button></div>
       </form>
@@ -241,6 +256,7 @@
         <label class="f">Preço antigo (opcional)<input id="pmOld" type="number" step="0.01" min="0"></label>
         <label class="f">Selo (opcional)<input id="pmTag" placeholder="Novo, Kit, Mais vendido…"></label>
       </div>
+      <details class="msec" id="pmFeeBox" style="margin:12px 0 0;padding:12px 14px"><summary style="cursor:pointer;font-weight:800">💰 Calcular o preço pelas taxas (Pix, cartão, boleto)</summary><div id="pmFee" style="margin-top:12px"></div></details>
       <label class="f" style="margin-top:12px">Descrição<textarea id="pmDesc"></textarea></label>
       <details style="margin-top:12px"><summary style="cursor:pointer;font-weight:700">Ilustração (usada quando não há foto)</summary>
         <div class="fgrid" style="margin-top:10px">
@@ -442,7 +458,7 @@ function renderProducts(){
     const st = stockOf(p);
     return `<tr><td><div class="mini" style="background:${picBg(p)}">${pic(p)}</div></td>
       <td><b>${esc(p.name)}</b><br><small class="muted">${(()=>{ const vs=p.variants||[], nc=new Set(vs.map(v=>v.color).filter(Boolean)).size; return `${nc?nc+" cores · ":""}${vs.length} variações · ${UDM.imagesOf(p).length} fotos`; })()}</small></td><td>${esc(catName(p.category))}</td>
-      <td>${brl(p.price)}${p.old_price?` <s class="muted">${brl(p.old_price)}</s>`:""}</td>
+      <td>${brl(p.price)}${p.old_price?` <s class="muted">${brl(p.old_price)}</s>`:""}<br><small class="muted" title="Menor valor que você recebe, já descontada a taxa da forma de pagamento mais cara">recebe ≥ ${brl(minNet(p.price))}</small></td>
       <td class="${st<=3?"low-stock":""}">${st}</td>
       <td>${p.active?"✅ Visível":"🚫 Oculto"}</td>
       <td><button class="btn ghost sm" data-edit="${p.id}">Editar</button> <a class="btn ghost sm" href="produto?id=${p.id}" target="_blank">Ver</a></td></tr>`;
@@ -456,6 +472,12 @@ $("newProduct").onclick = ()=>openProduct(null);
 $("pmCat").innerHTML = API.CATEGORIES.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join("");
 $("pmShape").innerHTML = Object.entries(UDM.SHAPE_NAMES).map(([k,v])=>`<option value="${k}">${v}</option>`).join("");
 let editing = null, draftImages = [], draftVariants = [], pickerFor = null;
+// calculadora de preço pelas taxas (dentro do produto)
+const pmFee = UDM.feeCalc($("pmFee"), {settings: ()=>UDM.settings, price: ()=>Number($("pmPrice").value)||0,
+  onUse: v=>{ $("pmPrice").value = v.toFixed(2); $("pmPrice").dispatchEvent(new Event("input", {bubbles:true})); UDM.toast(`Preço ajustado para ${brl(v)}`); }});
+$("pmPrice").addEventListener("input", ()=>pmFee.draw());
+// menor valor que a loja recebe por um preço (forma de pagamento mais cara)
+const minNet = price => Math.min(...API.feeMethods(UDM.settings).map(m=>API.netFor(price, m)));
 const pmMsg = (t, ok, id="pmMsg") => { $(id).className = "msg " + (ok?"ok":"err"); $(id).textContent = t; };
 
 function openProduct(p){
@@ -463,6 +485,7 @@ function openProduct(p){
   $("pmTitle").textContent = p ? "Editar produto" : "Novo produto";
   $("pmName").value = p?.name || ""; $("pmCat").value = p?.category || "fem";
   $("pmPrice").value = p?.price ?? ""; $("pmOld").value = p?.old_price ?? ""; $("pmTag").value = p?.tag || "";
+  $("pmFeeBox").open = false; pmFee.setNet("");
   $("pmDesc").value = p?.description || ""; $("pmShape").value = p?.shape || "star";
   $("pmColor").value = UDM.safeColor(p?.color || "#ff4f9a"); $("pmBg").value = UDM.safeColor(p?.bg || "#ffe6f1");
   $("pmSizeType").value = p?.size_type || "roupa"; $("pmActive").checked = p ? p.active : true;
@@ -705,7 +728,7 @@ function orderCard(o){
   return `<div class="order">
     <div class="oh"><b>Pedido #${o.id} · ${esc(o.customer_name||"")}</b><span class="status ${esc(o.status)}">${esc(STATUS[o.status]||o.status)}</span></div>
     <div class="muted" style="font-size:.88rem">${fmtDate(o.created_at)} · ${esc(o.payment||"")} · ${esc(o.phone||"")}${o.cpf?` · CPF ${esc(o.cpf)}`:""}</div>
-    <div style="margin:6px 0;display:flex;gap:6px;flex-wrap:wrap;align-items:center">${UDM.payTag(o)}${o.mp_payment_id||o.payment===API.MP_LABEL?`<button type="button" class="rm" data-mpsync="${o.id}" title="Consultar o pagamento no Mercado Pago">🔄 consultar pagamento</button>`:""}<span class="cp-tag">${pick?"🏬 Retirada na loja":`🛵 Entrega${o.delivery_zone?` · ${esc(o.delivery_zone)}`:""}${Number(o.shipping)>0?` · ${brl(o.shipping)}`:" · frete grátis"}`}</span></div>
+    <div style="margin:6px 0;display:flex;gap:6px;flex-wrap:wrap;align-items:center">${UDM.payTag(o)}${o.payment_status==="approved"&&o.payment_data&&o.payment_data.net!=null?`<span class="pay-tag" title="Valor líquido informado pelo Mercado Pago">💰 você recebe ${brl(o.payment_data.net)}${o.payment_data.fee?` (taxa ${brl(o.payment_data.fee)})`:""}</span>`:""}${o.mp_payment_id||o.payment===API.MP_LABEL?`<button type="button" class="rm" data-mpsync="${o.id}" title="Consultar o pagamento no Mercado Pago">🔄 consultar pagamento</button>`:""}<span class="cp-tag">${pick?"🏬 Retirada na loja":`🛵 Entrega${o.delivery_zone?` · ${esc(o.delivery_zone)}`:""}${Number(o.shipping)>0?` · ${brl(o.shipping)}`:" · frete grátis"}`}</span></div>
     <div style="font-size:.9rem;margin:6px 0">${(o.items||[]).map(i=>`${i.qty}x ${esc(i.name)} (${esc(i.size)})`).join(" · ")}</div>
     <div class="muted" style="font-size:.85rem">${esc(o.address||"")} — ${esc(o.city||"")}/${esc(o.state||"")} — CEP ${esc(o.cep||"")}${o.notes?`<br>Obs.: ${esc(o.notes)}`:""}</div>
     <div class="row" style="margin-top:8px;align-items:center;flex-wrap:wrap">
@@ -757,8 +780,21 @@ document.addEventListener("click", async e=>{
 function fillMp(S){
   const M = API.mergeSettings(S).mp;
   $("mpKey").value = M.public_key||""; $("mpInst").value = String(M.max_installments||6); $("mpOn").checked = !!M.enabled;
+  const F = M.fees; $("fePix").value = F.pix; $("feBol").value = F.boleto; $("feDeb").value = F.debit; $("feCred").value = F.credit; $("feRound").checked = F.round90!==false;
+  $("feInst").innerHTML = Array.from({length:11},(_,k)=>k+2).map(n=>`<label class="f">${n}x<input type="number" min="0" max="60" step="0.01" data-inst="${n}" value="${F.installments[n]??""}" placeholder="—"></label>`).join("");
+  if(!feeSim) feeSim = UDM.feeCalc($("feSim"), {settings: mpDraft, net: 100}); else feeSim.draw();
   $("mpHook").value = (UDM_CONFIG.SUPABASE_URL ? UDM_CONFIG.SUPABASE_URL.replace(/\/$/,"") : "https://SEU-PROJETO.supabase.co") + "/functions/v1/mercadopago/webhook";
 }
+let feeSim = null;
+// lê o formulário (para o simulador atualizar antes de salvar)
+function readFees(){
+  const n = id => { const v = $(id).value; return v==="" ? 0 : Math.max(0, Number(v)||0); };
+  const inst = {}; document.querySelectorAll("#feInst [data-inst]").forEach(i=>{ if(i.value!=="" && Number(i.value)>0) inst[i.dataset.inst] = Number(i.value); });
+  return {pix:n("fePix"), boleto:n("feBol"), debit:n("feDeb"), credit:n("feCred"), installments:inst, round90:$("feRound").checked};
+}
+const mpDraft = () => ({...UDM.settings, mp:{...UDM.settings.mp, max_installments:+$("mpInst").value, fees:readFees()}});
+$("mpForm").addEventListener("input", e=>{ if(feeSim && e.target.closest("#feInst, #fePix, #feBol, #feDeb, #feCred, #feRound, #mpInst")) feeSim.draw(); });
+$("mpForm").addEventListener("change", e=>{ if(feeSim && e.target.matches("#mpInst, #feRound")) feeSim.draw(); });
 $("mpHookCopy").onclick = async ()=>{ try{ await navigator.clipboard.writeText($("mpHook").value); UDM.toast("URL copiada ✓"); }catch(e){ $("mpHook").select(); } };
 $("mpPing").onclick = async ()=>{
   const m = $("mpPingMsg"); m.className = "msg ok"; m.textContent = "Testando…";
@@ -776,7 +812,9 @@ $("mpForm").onsubmit = async e=>{
   if(key && !/^(APP_USR|TEST)-[\w-]+$/.test(key)) return err("A Public Key deve começar com APP_USR- ou TEST-. Atenção: não cole aqui o Access Token.");
   if(/^APP_USR-\d{6,}-\d{6}-[0-9a-f]{32}-\d+$/.test(key)) return err("Isso parece o Access Token (chave secreta). Cole aqui só a Public Key; o Access Token vai no Supabase.");
   if($("mpOn").checked && !key) return err("Para ligar o pagamento pelo site, informe a Public Key.");
-  const mp = {enabled:$("mpOn").checked, public_key:key, max_installments:+$("mpInst").value};
+  const fees = readFees();
+  if([fees.pix, fees.debit, fees.credit].some(v=>v>=50) || Object.values(fees.installments).some(v=>v>=60)) return err("Confira as taxas: algum percentual está alto demais.");
+  const mp = {enabled:$("mpOn").checked, public_key:key, max_installments:+$("mpInst").value, fees};
   $("mpSave").disabled = true; $("mpMsg").className = "msg ok"; $("mpMsg").textContent = "Salvando…";
   try{ const data = {...UDM.settings, mp}; await API.saveSettings(data); UDM.setSettings(data); fillMp(UDM.settings);
     $("mpMsg").textContent = mp.enabled ? "Salvo ✓ O checkout já oferece pagamento pelo site." : "Salvo ✓ (pagamento pelo site desligado)."; UDM.toast("Pagamentos salvos ✓"); }

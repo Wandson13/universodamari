@@ -417,7 +417,43 @@ function payTag(o){
 // Pedido pode ser pago pelo site agora?
 const canPayOnline = o => o.payment===API.MP_LABEL && o.status==="novo" && o.payment_status!=="approved" && o.payment_status!=="amount_mismatch";
 
-window.UDM = {payTag, canPayOnline, refreshUser, Notif, PF, validCPF, maskCPF, maskPhone, maskCEP, $, esc, nl2br, onSettings, get settings(){ return SETTINGS; }, setSettings(S){ SETTINGS=API.mergeSettings(S); try{ localStorage.setItem("udm_settings", JSON.stringify(SETTINGS)); }catch(e){} settingsListeners.forEach(fn=>fn(SETTINGS)); }, brl, norm, fmtDate, safeColor, safeUrl, pic, picBg, imagesOf, vLabel, stockOf, catName, SHAPES, SHAPE_NAMES,
+// Calculadora de preço pelas taxas do Mercado Pago (admin)
+// opts: {settings, price(): número atual, net: valor inicial desejado, onUse(preço), onlyEnabled}
+function feeCalc(root, opts){
+  const id = "fc" + Math.random().toString(36).slice(2,7);
+  root.innerHTML = `<div class="feecalc">
+    <div class="fc-top">
+      <label class="f">Quanto você quer receber (R$)<input type="number" min="0" step="0.01" id="${id}n" placeholder="Ex.: 100,00" value="${opts.net??""}"></label>
+      <div class="fc-sug" id="${id}s"></div>
+    </div>
+    <div class="fc-scroll"><table class="table fc-table"><thead><tr><th>Forma de pagamento</th><th>Taxa</th><th>Preço necessário</th><th id="${id}h">Você recebe hoje</th></tr></thead><tbody id="${id}b"></tbody></table></div>
+    <p class="muted fc-note" id="${id}x"></p></div>`;
+  const q = k => root.querySelector("#"+id+k);
+  function draw(){
+    const S = typeof opts.settings === "function" ? opts.settings() : opts.settings;
+    const F = API.mergeSettings(S).mp.fees, ms = API.feeMethods(S), net = Number(q("n").value), cur = Number(opts.price ? opts.price() : 0);
+    const r90 = F.round90 !== false;
+    q("h").textContent = cur > 0 ? `Você recebe a ${brl(cur)}` : "Você recebe hoje";
+    q("b").innerHTML = ms.map(m=>{
+      const need = net > 0 ? API.priceFor(net, m, r90) : 0, got = cur > 0 ? API.netFor(cur, m) : null;
+      return `<tr><td>${esc(m.label)}</td><td class="muted">${m.rate?`${String(+m.rate.toFixed(2)).replace(".",",")}%`:""}${m.rate&&m.fixed?" + ":""}${m.fixed?brl(m.fixed):""}${!m.rate&&!m.fixed?"grátis":""}</td>
+        <td><b>${need?brl(need):"—"}</b></td><td>${got===null?"—":`${brl(got)} <small class="muted">(−${brl(cur-got)})</small>`}</td></tr>`;
+    }).join("");
+    if(net > 0){
+      const worst = ms.reduce((a,m)=> API.priceFor(net,m,r90) > API.priceFor(net,a,r90) ? m : a, ms[0]), best = API.priceFor(net, worst, r90);
+      q("s").innerHTML = `<div><small class="muted">Preço sugerido (você recebe pelo menos ${brl(net)} em qualquer forma de pagamento)</small><b class="fc-price">${brl(best)}</b><small class="muted">a mais cara é: ${esc(worst.label.toLowerCase())}</small></div>
+        ${opts.onUse?`<button type="button" class="btn sm" data-fcuse="${best}">Usar ${brl(best)}</button>`:""}`;
+    } else q("s").innerHTML = `<small class="muted">Digite quanto quer receber para ver o preço de venda sugerido.</small>`;
+    const noInst = ms.filter(m=>m.inst && !(Number(F.installments[m.inst])>0)).map(m=>m.inst);
+    q("x").textContent = noInst.length ? `Parcelas sem custo cadastrado (${noInst.join(", ")}x): o Mercado Pago cobra os juros do cliente, então não são “sem juros”. Se você assume os juros, cadastre o custo de cada parcela na aba Pagamentos.` : "";
+  }
+  q("n").addEventListener("input", draw);
+  root.addEventListener("click", e=>{ const b = e.target.closest("[data-fcuse]"); if(b && opts.onUse){ opts.onUse(+b.dataset.fcuse); draw(); } });
+  draw();
+  return {draw, setNet(v){ q("n").value = v; draw(); }};
+}
+
+window.UDM = {feeCalc, payTag, canPayOnline, refreshUser, Notif, PF, validCPF, maskCPF, maskPhone, maskCEP, $, esc, nl2br, onSettings, get settings(){ return SETTINGS; }, setSettings(S){ SETTINGS=API.mergeSettings(S); try{ localStorage.setItem("udm_settings", JSON.stringify(SETTINGS)); }catch(e){} settingsListeners.forEach(fn=>fn(SETTINGS)); }, brl, norm, fmtDate, safeColor, safeUrl, pic, picBg, imagesOf, vLabel, stockOf, catName, SHAPES, SHAPE_NAMES,
   renderChrome, openCart, closeOverlays, Cart, renderCart, cartLines, cartTotals, toast, loadProducts,
   get products(){ return PRODUCTS; }};
 })();
